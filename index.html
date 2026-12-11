@@ -1110,6 +1110,25 @@ const POSES = {
   mount1: { t: 28, ln: [44, -26], lf: [40, -30], an: [96, 64], af: [70, 110], ls: [10, 10] },
   // springboard: crouched on the middle rope
   spring: { t: 26, ln: [70, -40], lf: [60, -50], an: [-40, 20], af: [-30, 30] },
+  // ---- signature poses of the expansion roster (each baked only for its owner: SIG_POSES)
+  // top-rope elbow: flat out in the air, near elbow driven down, far arm thrown up
+  elbowDive: { r: -84, ln: [10, -16], lf: [-6, -36], an: [94, 178], af: [-96, -80], ag: 1 },
+  elbowSmash: { t: 22, ln: [40, 10], lf: [-26, -60], an: [96, 196], af: [-40, 0] },
+  // figure-four: on his back, legs raised and wrapped toward the man he is twisting
+  fig4: { r: 84, h: 28, ln: [58, 18], lf: [36, 80], an: [-30, 20], af: [-44, 6], ag: 1 },
+  poke: { t: 12, ln: [24, -2], lf: [-20, -28], an: [104, 112], af: [40, 140] },
+  choke2: { t: -8, ln: [18, -6], lf: [-18, -20], an: [152, 172], af: [146, 168] },
+  // mounted punches (Thesz press)
+  gpunch0: { t: 8, ln: [0, -90], lf: [6, -84], an: [160, 205], af: [64, 150], hy: 14.5 },
+  gpunch1: { t: 32, ln: [0, -90], lf: [6, -84], an: [62, 30], af: [64, 150], hy: 14.5 },
+  // swinging from the ropes, both boots leading
+  swingKick: { t: -78, ln: [96, 100], lf: [90, 96], an: [176, 184], af: [170, 178], ag: 1 },
+  upper: { t: -6, ln: [26, 2], lf: [-24, -30], an: [124, 176], af: [30, 120] },
+  // the deadman sits bolt upright
+  sitUp: { t: -2, ln: [88, 90], lf: [86, 92], an: [22, 28], af: [18, 24], ag: 1 },
+  // walking the top rope: arms out for balance
+  ropeWalk0: { t: 4, ln: [22, 4], lf: [-16, -28], an: [86, 98], af: [80, 92] },
+  ropeWalk1: { t: 4, ln: [-16, -28], lf: [22, 4], an: [86, 98], af: [80, 92] },
 };
 ['lieUp', 'lieDown', 'lieHooked', 'liePress', 'legsUp'].forEach((k) => { POSES[k].ko = 1; });
 const TUMBLE_BASE = { t: 0, ln: [24, -22], lf: [-8, -34], an: [124, 162], af: [104, 140], ag: 1 };
@@ -1223,7 +1242,9 @@ const FB_POSES = ['idle0', 'idle1', 'walk0', 'walk1', 'walk2', 'walk3', 'run0', 
   'lieUp', 'lieDown', 'fallen', 'fallFwd', 'legsUp', 'lieHooked', 'liePress', 'sit', 'kneel', 'kneelUp',
   'tumble0', 'tumble1', 'tumble2', 'tumble3', 'tumble4', 'tumble5', 'tumble6', 'tumble7',
   // corner work, springboards, flying running attacks
-  'slump', 'mount0', 'mount1', 'spring', 'crossbody', 'dropkick', 'sitAir'];
+  'slump', 'mount0', 'mount1', 'spring', 'crossbody', 'dropkick', 'sitAir',
+  // expansion signatures that can face the camera (the rest stay in profile)
+  'sitUp', 'ropeWalk0', 'ropeWalk1', 'upper', 'poke', 'choke2'];
 // square-on, symmetrically lit locomotion frames: frame 2/3 of each cycle is the exact
 // mirror of frame 0/1, so only half of them are rasterized
 const FB_LOCO = {
@@ -1239,7 +1260,7 @@ const FB_MIRROR = { walk2: 'walk0', walk3: 'walk1', run2: 'run0', run3: 'run1' }
 const LIE_UP_FB = { r: 90, ln: [6, 2], lf: [-6, -2], an: [-8, -2], af: [194, 200], as: [19, 11], ls: [4, 6], ag: 1, lying: 1, ko: 1, roll: 22, rollAt: 6 };
 const LIE_DOWN_FB = { r: -90, ln: [4, 0], lf: [-4, -2], an: [8, 2], af: [166, 160], as: [19, 11], ls: [4, 6], ag: 1, lying: 1, ko: 1, roll: -22, rollAt: 6 };
 const POSES_FB = {
-  ...FB_LOCO, sit: { ...POSES.sit, yaw: 8 },
+  ...FB_LOCO, sit: { ...POSES.sit, yaw: 8 }, sitUp: { ...POSES.sitUp, yaw: 6 },
   lieUp: LIE_UP_FB, lieDown: LIE_DOWN_FB,
   lieHooked: { ...LIE_UP_FB, ln: [100, 30], ls: [3, 7] }, // near knee hooked up toward his chest
   liePress: { ...LIE_UP_FB, an: [-6, 0], af: [-6, 0], as: [19, 19], ls: [5, 5] },
@@ -1391,20 +1412,45 @@ function renderPortrait(look, mood = 0) {
   const wide = clamp(look.w, 0.85, 1.7);
   const hw = 7.4 + (wide - 1) * 2.2;
   // shoulders / body
-  const bodyCol = look.vest || look.shirt || skin;
+  const under = look.singlet || look.shirt || skin;
+  const bodyCol = look.vest || look.coat || under;
   for (let y = 22; y < 32; y++) for (let x = 0; x < 32; x++) {
     const dx = (x + 0.5 - 16) / (11 + wide * 4), dy = (y + 0.5 - 34) / 11;
     if (dx * dx + dy * dy < 1) pb.set(x, y, x > 18 ? shade(bodyCol, 0.8) : bodyCol);
   }
+  // singlet / tank top: bare shoulders, straps (Goliath's single strap over his left shoulder)
+  if ((look.singlet || look.shirtStyle === 'tank') && !look.coat) {
+    const sw = look.singlet ? 1 : 2;
+    for (let y = 22; y < 32; y++) for (let x = 0; x < 32; x++) {
+      if (!pb.has(x, y)) continue;
+      const strapAt = (sx) => Math.abs(x - sx) <= sw - 1 || (sw > 1 && x === sx + 1);
+      let bare;
+      if (look.strap === 1) bare = y < 26 + (21 - x) * 0.35 && !strapAt(21);
+      else bare = y < 27 && !strapAt(9) && !strapAt(22);
+      if (bare) pb.set(x, y, x > 18 ? skinD : skin);
+      else if (look.singletC2 && (x < 5 || x > 26)) pb.set(x, y, look.singletC2);
+    }
+    if (look.emblem) { pb.set(15, 29, look.emblem); pb.set(16, 29, look.emblem); pb.set(14, 28, look.emblem); pb.set(17, 28, look.emblem); }
+  }
   if (look.vest) for (let y = 24; y < 32; y++) for (let x = 13; x < 19; x++) pb.set(x, y, x > 16 ? skinD : skin);
+  if (look.coat) {
+    for (let y = 24; y < 32; y++) for (let x = 13; x < 19; x++) pb.set(x, y, x === 13 || x === 18 ? (look.coatTrim || tint(look.coat, 0.3)) : under);
+    if (look.coatTex === 'sequin') { for (let y = 22; y < 32; y++) for (let x = 0; x < 32; x++) if (pb.has(x, y) && (x < 13 || x > 18) && hsh(x, y) % 5 === 0) pb.set(x, y, '#ffffff'); for (let x = 5; x < 27; x++) { const y = 22 + Math.round(Math.abs(x - 16) * 0.22); pb.set(x, y, look.coatTrim); pb.set(x, y + 1, hsh(x, 0) % 2 ? look.coatTrim : '#d8d8e8'); } }
+    if (look.coatTex === 'fringe') for (let x = 1; x < 31; x += 2) if (Math.abs(x - 16) > 6) pb.set(x, 30, look.coatTrim);
+  }
+  if (look.tie) { for (let y = 24; y < 32; y++) pb.set(16, y, look.tie); pb.set(15, 24, look.tie); pb.set(17, 24, look.tie); }
   if (look.stripes) for (let y = 23; y < 32; y++) for (let x = 0; x < 32; x++) if (pb.has(x, y) && (x >> 1) % 2) pb.set(x, y, look.stripes);
   if (look.pads) { pb.disc(5, 25, 5, look.pads); pb.disc(27, 25, 5, shade(look.pads, 0.8)); pb.set(3, 19, '#fff'); pb.set(29, 19, '#fff'); pb.set(1, 22, '#fff'); pb.set(31, 22, '#fff'); }
   // wild hair / mane behind head
-  if (hair.style === 'wild' || hair.style === 'long') {
+  if (hair.style === 'wild' || hair.style === 'long' || hair.style === 'curly') {
     for (let y = 0; y < 30; y++) for (let x = 0; x < 32; x++) {
       const dx = (x + 0.5 - 16) / (hw + 4), dy = (y + 0.5 - 14) / 13;
-      if (dx * dx + dy * dy < 1) pb.set(x, y, hsh(x, y) % 4 ? hc : shade(hc, 0.7));
+      if (dx * dx + dy * dy < 1) pb.set(x, y, (hair.style === 'curly' ? hsh(x >> 1, y >> 1) % 3 : hsh(x, y) % 4) ? hc : shade(hc, 0.7));
     }
+  }
+  if (hair.style === 'feathered') for (let y = 1; y < 27; y++) for (let x = 0; x < 32; x++) {
+    const dx = (x + 0.5 - 16) / (hw + 3), dy = (y + 0.5 - 14) / 12.5;
+    if (dx * dx + dy * dy < 1) pb.set(x, y, Math.floor(x * 0.6 + y * 0.9) % 3 === 0 ? tint(hc, 0.4) : y > 22 ? shade(hc, 0.82) : hc);
   }
   if (hair.style === 'mullet') for (let y = 8; y < 27; y++) for (let x = 0; x < 32; x++) {
     const dx = (x + 0.5 - 16) / (hw + 2.5), dy = (y + 0.5 - 16) / 11;
@@ -1421,7 +1467,7 @@ function renderPortrait(look, mood = 0) {
   pb.set(16 - Math.round(hw) - 1, 14, skinD); pb.set(16 + Math.round(hw), 14, skinD);
   const inHead = (x, y) => { const dx = (x + 0.5 - 16) / hw, dy = (y + 0.5 - hy0) / 9.6; return dx * dx + dy * dy < 1; };
   // hair on top
-  const capH = { short: 8, slick: 7, mullet: 9, shaggy: 9.5, topknot: 8, long: 9, wild: 10 }[hair.style];
+  const capH = { short: 8, slick: 7, mullet: 9, shaggy: 9.5, topknot: 8, long: 9, wild: 10, curly: 10, feathered: 8 }[hair.style];
   if (capH) for (let y = 0; y < 26; y++) for (let x = 0; x < 32; x++) {
     if (!inHead(x, y)) continue;
     const edge = Math.abs(x + 0.5 - 16) > hw - 2;
@@ -1429,7 +1475,12 @@ function renderPortrait(look, mood = 0) {
   }
   if (hair.style === 'topknot') { pb.disc(16, 2.5, 2.6, hc); pb.set(16, 0, shade(hc, 0.7)); }
   if (hair.style === 'mohawk') for (let y = 0; y < 9; y++) for (let x = 13; x < 19; x++) pb.set(x, y, hsh(x, y) % 4 ? hc : tint(hc, 0.4));
-  if (hair.style === 'bald') { pb.set(12, 6, tint(skin, 0.5)); pb.set(13, 5, tint(skin, 0.5)); }
+  if (hair.style === 'bald' && !look.bandana) { pb.set(12, 6, tint(skin, 0.5)); pb.set(13, 5, tint(skin, 0.5)); }
+  if (hair.style === 'feathered') for (let x = 9; x < 23; x++) pb.set(x, 3 + Math.round(Math.abs(x - 13) * 0.18), tint(hc, 0.45)); // blow-dried sweep
+  if (look.bandana) {
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 32; x++) if (inHead(x, y)) pb.set(x, y, look.bandanaC2 && (x + y * 2) % 5 === 0 && y < 7 ? look.bandanaC2 : y === 7 ? shade(look.bandana, 0.75) : x > 20 ? shade(look.bandana, 0.85) : look.bandana);
+    pb.set(26, 6, look.bandana); pb.set(27, 6, look.bandana); pb.set(27, 7, look.bandana); pb.set(28, 8, shade(look.bandana, 0.8)); pb.set(28, 9, shade(look.bandana, 0.8));
+  }
   // masks
   if (look.mask === 'hockey') {
     for (let y = 3; y < 25; y++) for (let x = 0; x < 32; x++) if (inHead(x, y) && Math.abs(x + 0.5 - 16) < hw - 1.2) pb.set(x, y, x > 20 ? '#cfc8b6' : '#ece6d6');
@@ -1437,8 +1488,9 @@ function renderPortrait(look, mood = 0) {
     [[13, 18], [16, 19], [19, 18], [14, 21], [18, 21], [16, 23], [11, 16], [21, 16]].forEach((q) => pb.set(q[0], q[1], '#5a5048'));
     [[12, 6], [13, 7], [14, 6], [18, 6], [19, 7], [20, 6], [15, 5], [16, 6], [17, 5]].forEach((q) => pb.set(q[0], q[1], '#c42020'));
   }
-  if (look.mask === 'luchador') {
-    for (let y = 2; y < 26; y++) for (let x = 0; x < 32; x++) if (inHead(x, y)) pb.set(x, y, x > 20 ? shade(look.maskC, 0.8) : look.maskC);
+  if (look.mask === 'luchador' || look.mask === 'dragon') {
+    for (let y = 2; y < 26; y++) for (let x = 0; x < 32; x++) if (inHead(x, y)) pb.set(x, y, look.mask === 'dragon' && (x + (y >> 1) * 2) % 4 === 0 && y % 2 === 0 ? shade(look.maskC, 0.7) : x > 20 ? shade(look.maskC, 0.8) : look.maskC);
+    if (look.mask === 'dragon') for (let y = -1; y < 4; y++) for (let x = 14; x < 19; x++) if (Math.abs(x - 16) <= 1 + (y > 1 ? 1 : 0) && (y > 0 || x === 16)) pb.set(x, Math.max(0, y), y < 1 ? tint(look.maskC2, 0.3) : look.maskC2);
     [[9, 11], [10, 10], [11, 10], [12, 10], [13, 11], [14, 12], [18, 12], [19, 11], [20, 10], [21, 10], [22, 10], [23, 11]].forEach((q) => pb.set(q[0], q[1], look.maskC2));
     for (let x = 10; x <= 14; x++) pb.set(x, 13, look.maskC2);
     for (let x = 18; x <= 22; x++) pb.set(x, 13, look.maskC2);
@@ -1477,12 +1529,22 @@ function renderPortrait(look, mood = 0) {
   if (look.mustache) {
     for (let x = 12; x <= 20; x++) pb.set(x, 17, look.mustache);
     for (let x = 12; x <= 20; x++) if (x < 14 || x > 18) pb.set(x, 18, look.mustache);
-    pb.set(12, 19, look.mustache); pb.set(20, 19, look.mustache); pb.set(12, 20, look.mustache); pb.set(20, 20, look.mustache);
+    const bot = look.mustacheStyle === 'horseshoe' ? 23 : 20;
+    for (let y = 19; y <= bot; y++) { pb.set(12, y, look.mustache); pb.set(20, y, look.mustache); if (look.mustacheStyle === 'horseshoe') { pb.set(13, y, y > 21 ? shade(look.mustache, 0.8) : look.mustache); pb.set(19, y, shade(look.mustache, 0.85)); } }
   }
+  if (look.goatee) {
+    for (let x = 13; x <= 19; x++) pb.set(x, 17, look.goatee);
+    for (let y = 18; y <= 20; y++) { pb.set(13, y, look.goatee); pb.set(19, y, look.goatee); }
+    for (let y = 20; y <= 24; y++) for (let x = 14; x <= 18; x++) if (y > 20 || x !== 16) pb.set(x, y, hsh(x, y) % 3 ? look.goatee : shade(look.goatee, 0.7));
+  }
+  if (look.shades === 'wrap') { for (let x = 9; x <= 23; x++) { pb.set(x, 12, look.shadesC); pb.set(x, 11, x % 3 ? look.shadesC : look.shadesC2); } pb.set(8, 11, look.shadesC2); pb.set(24, 11, look.shadesC2); pb.set(11, 11, '#ffffff'); pb.set(19, 11, '#ffffff'); }
+  if (look.shades === 'star') [12, 20].forEach((cx) => { [[0, -2], [-1, -1], [0, -1], [1, -1], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [-1, 1], [1, 1], [-2, 2], [2, 2]].forEach(([dx, dy]) => pb.set(cx + dx, 12 + dy, look.shadesC)); pb.set(cx, 12, '#ffffff'); });
+  if (look.hairFace) [9, 10, 13, 19, 22, 23].forEach((x, k) => { for (let y = 5; y < 27; y++) if (inHead(x, y) || y > 20) pb.set(x, y, k % 2 ? hc : shade(hc, 0.8)); });
   if (look.hat) {
-    for (let x = 1; x < 31; x++) { pb.set(x, 6, look.hat); pb.set(x, 7, shade(look.hat, 0.75)); }
-    for (let y = 0; y < 6; y++) for (let x = 8; x < 24; x++) pb.set(x, y, y > 3 ? shade(look.hat, 0.55) : (x > 19 ? shade(look.hat, 0.8) : look.hat));
-    pb.set(15, 0, shade(look.hat, 0.6)); pb.set(16, 0, shade(look.hat, 0.6));
+    const wideH = look.hatStyle === 'wide';
+    for (let x = wideH ? 0 : 1; x < (wideH ? 32 : 31); x++) { pb.set(x, 6, look.hat); pb.set(x, 7, shade(look.hat, 0.75)); }
+    for (let y = wideH ? 1 : 0; y < 6; y++) for (let x = wideH ? 7 : 8; x < (wideH ? 25 : 24); x++) pb.set(x, y, look.hatBand && y >= 4 ? look.hatBand : y > 3 ? shade(look.hat, 0.55) : (x > 19 ? shade(look.hat, 0.8) : look.hat));
+    if (!wideH) { pb.set(15, 0, shade(look.hat, 0.6)); pb.set(16, 0, shade(look.hat, 0.6)); }
   }
   if (mood < 0) { pb.set(22, 9, '#c02020'); pb.set(23, 10, '#c02020'); pb.set(9, 16, '#7a3a7a'); pb.set(10, 16, '#7a3a7a'); }
   pb.outline(OUTLINE);
@@ -1791,6 +1853,14 @@ const MAP_POLYS = [
   [[-74.4, 19.8], [-72, 19.9], [-68.4, 18.6], [-71.5, 17.6], [-74.4, 18.4]],
   [[-77.4, 8.6], [-75, 10.8], [-72, 12], [-71, 11], [-68, 10.6], [-64, 10.6], [-61, 10.5], [-58, 7], [-52, 5], [-50, 2], [-50, -10], [-80, -10], [-81, -4], [-80, 0], [-78, 2]],
   [[-160.3, 22.2], [-159.3, 22.2], [-159.4, 21.8]], [[-158.3, 21.6], [-157.6, 21.3], [-158.1, 21.2]], [[-156.1, 20.2], [-154.8, 19.5], [-155.9, 19]],
+  // across the Atlantic (the map ends at 15E): western Europe, the British Isles, Iceland, North Africa
+  [[-9.3, 43.2], [-7.7, 43.7], [-3.8, 43.4], [-1.8, 43.4], [-1.2, 44.7], [-1.2, 46.2], [-2.3, 47.1], [-4.6, 47.9], [-4.4, 48.7], [-1.6, 48.7], [-1.3, 49.7], [0.2, 49.7], [1.6, 50.9], [3.2, 51.4], [4.8, 52.9], [7, 53.5], [8.6, 53.9], [8.6, 55.2], [8.2, 56.8], [10.6, 57.7], [10.2, 56.5], [10.8, 54.5], [15, 54],
+    [15, 41.5], [14.2, 40.8], [12.3, 41.7], [11, 42.4], [10.3, 43.5], [9, 44.4], [7.6, 43.8], [6, 43.1], [4.5, 43.5], [3.1, 43.1], [3.2, 42], [0.9, 41], [0, 39.8], [-0.4, 39.4], [0.2, 38.7], [-0.8, 37.6], [-2.1, 36.7], [-4.4, 36.7], [-5.6, 36], [-6.4, 36.8], [-7.4, 37.2], [-8.9, 37], [-8.8, 38.6], [-9.5, 39.4], [-8.8, 41.8]],
+  [[-5.7, 50], [-3, 50.6], [1.4, 51.2], [1.7, 52.7], [0.2, 53.5], [-0.3, 54.5], [-1.6, 55.6], [-2.2, 56.9], [-1.8, 57.6], [-3.3, 58.6], [-5, 58.6], [-6.2, 57.5], [-5.6, 56.3], [-5, 55], [-3.4, 54.9], [-3.2, 53.6], [-4.6, 53.3], [-4.2, 52.3], [-5.2, 51.8], [-3.5, 51.4], [-4.5, 51.1]],
+  [[-6, 52.2], [-6.1, 53.8], [-5.6, 54.6], [-7.3, 55.3], [-8.3, 55.1], [-8.6, 54.3], [-10, 53.5], [-9.8, 52.2], [-10.3, 51.8], [-8.5, 51.6], [-6.4, 52.2]],
+  [[-22.5, 64], [-24, 65.5], [-22, 66.4], [-16, 66.5], [-13.5, 65.2], [-15, 64.3], [-18.5, 63.4], [-22, 63.8]],
+  [[-5.9, 35.8], [-2.2, 35.1], [1, 36.5], [5, 36.8], [9.8, 37.3], [11, 37], [10.2, 36], [11, 35.2], [10, 34], [11.5, 33.2], [15, 32.3], [15, 0], [-17, 0], [-17, 21], [-16, 24], [-13, 27.8], [-9.8, 29.8], [-9.6, 32.5], [-6.8, 34.1]],
+  [[10.6, 57.7], [11.9, 58], [12.5, 56.5], [13, 55.4], [15, 55.6], [15, 59], [11.5, 59], [10.6, 58.6]],
 ];
 const MAP_LAKES = [
   [[-92, 46.7], [-89, 48.4], [-85, 47.9], [-84.5, 46.5], [-88, 46.5]],
@@ -1803,9 +1873,11 @@ const MAP_BORDERS = [
   [[-117.1, 32.5], [-114.8, 32.5], [-111, 31.3], [-108.2, 31.3], [-106.5, 31.8], [-104.5, 29.6], [-103, 29], [-101.5, 29.8], [-99.5, 27.5], [-97.2, 25.9]],
   [[-141, 69.6], [-141, 60.3], [-137, 59], [-133.5, 56.5], [-130, 55]],
 ];
-const MAP_VIEW = { lon0: 100, span: 215, lat0: 72, lat1: 2, x: 0, y: 40, w: 480, h: 250 };
+// east Asia, the Pacific, the Americas and the Atlantic, out to 15E (France)
+const MAP_VIEW = { lon0: 100, span: 275, lat0: 72, lat1: 2, x: 0, y: 40, w: 480, h: 250 };
 function mapXY(lon, lat) {
   let l = lon < 0 ? lon + 360 : lon;
+  if (l < MAP_VIEW.lon0 - 60) l += 360; // Europe sits off the right-hand (eastern) end
   const x = MAP_VIEW.x + ((l - MAP_VIEW.lon0) / MAP_VIEW.span) * MAP_VIEW.w;
   const y = MAP_VIEW.y + ((MAP_VIEW.lat0 - lat) / (MAP_VIEW.lat0 - MAP_VIEW.lat1)) * MAP_VIEW.h;
   return [x, y];
@@ -1816,7 +1888,7 @@ function renderWorldMap() {
   // ocean with scanline dither + lat/long grid
   for (let y = v.y; y < v.y + v.h; y++) { x.fillStyle = y % 2 ? '#081a44' : '#0a1f52'; x.fillRect(0, y, W, 1); }
   x.fillStyle = '#12306a';
-  for (let lon = 100; lon < 320; lon += 15) { const [gx] = mapXY(lon, 0); for (let y = v.y; y < v.y + v.h; y += 3) x.fillRect(Math.round(gx), y, 1, 1); }
+  for (let lon = 100; lon < 380; lon += 15) { const [gx] = mapXY(lon > 180 ? lon - 360 : lon, 0); for (let y = v.y; y < v.y + v.h; y += 3) x.fillRect(Math.round(gx), y, 1, 1); }
   for (let lat = 0; lat < 75; lat += 15) { const [, gy] = mapXY(150, lat); for (let xx = 0; xx < W; xx += 3) x.fillRect(xx, Math.round(gy), 1, 1); }
   // land mask -> pixelated
   const [m, mx] = mkCanvas(W, H);
@@ -2083,12 +2155,55 @@ function armMuscles(ps, sh, el, hd, R, top, skin, look, fwd, pe = 1, far = false
   ps.push(scPrim(v2.along(bc, sh, 0.15), v2.along(bc, el, 0.2), R.ua * 0.66 * pe, R.ua * 0.6 * pe, top, { mus: 1, bump: 0.16 })); // biceps
   const tc = v2.add(v2.along(sh, el, 0.42), bp, -R.ua * 0.32);
   ps.push(scPrim(tc, v2.along(tc, el, 0.25), R.ua * 0.62 * pe, R.ua * 0.55 * pe, top, { mus: 1, bump: 0.1 })); // triceps
-  ps.push(scPrim(el, hd, R.fa * 1.06 * pe, R.fa * 0.66 * pe, skin)); // forearm, thick by the elbow, slim wrist
+  // entrance coats and jackets have long sleeves; gloves colour the fist
+  const fore = look.coat || skin, fist = look.gloves || skin;
+  ps.push(scPrim(el, hd, R.fa * 1.06 * pe, R.fa * 0.66 * pe, fore)); // forearm, thick by the elbow, slim wrist
   const fc = v2.add(v2.along(el, hd, 0.26), v2.perp(el, hd, flex), R.fa * 0.16);
-  ps.push(scPrim(fc, v2.along(fc, hd, 0.3), R.fa * 0.86 * pe, R.fa * 0.7 * pe, skin, { mus: 1, bump: 0.1 }));
-  ps.push(scPrim(v2.add(hd, bend, -R.hand * 0.25), v2.add(hd, bend, R.hand * 0.45), R.hand * 0.92 * pe, R.hand * 0.8 * pe, skin, { bump: 0.12 })); // fist
+  ps.push(scPrim(fc, v2.along(fc, hd, 0.3), R.fa * 0.86 * pe, R.fa * 0.7 * pe, fore, { mus: 1, bump: 0.1 }));
+  ps.push(scPrim(v2.add(hd, bend, -R.hand * 0.25), v2.add(hd, bend, R.hand * 0.45), R.hand * 0.92 * pe, R.hand * 0.8 * pe, fist, { bump: 0.12, pri: look.gloves ? 1.1 : 0 })); // fist
+  if (look.coat) {
+    // cuff, and a row of tassels hanging off the sleeve of a fringed jacket
+    if (look.coatTrim) ps.push(scPrim(v2.along(el, hd, 0.8), v2.along(el, hd, 0.9), (R.fa * 0.8 + 0.8) * pe, (R.fa * 0.74 + 0.8) * pe, look.coatTrim, { pri: 1.2 }));
+    if (look.coatTex === 'fringe') [[sh, el, R.ua], [el, hd, R.fa]].forEach(([a, b, r]) => {
+      const n = v2.perp(a, b, [0, 1]);
+      for (let t = 0.2; t < 0.85; t += 0.2) {
+        const q = v2.add(v2.along(a, b, t), n, r * 0.8 * pe);
+        ps.push(scPrim(q, [q[0] + n[0] * 1.2 * SPRITE_K, q[1] + 2.4 * SPRITE_K], 0.55 * SPRITE_K, 0.45 * SPRITE_K, look.coatTrim, { pri: 1.6, tex: 'fur' }));
+      }
+    });
+    return;
+  }
   if (look.wrist) ps.push(scPrim(v2.along(el, hd, 0.64), v2.along(el, hd, 0.88), (R.fa * 0.98 + 0.9) * pe, (R.fa * 0.86 + 0.9) * pe, look.wrist, { pri: 1 }));
   if (look.elbowPad && !far) ps.push(scPrim(el, el, (R.fa + 1.9) * pe, (R.fa + 1.9) * pe, look.elbowPad, { pri: 1.4, bump: 0.3 }));
+}
+// clothing that colours a part, worked out once per look
+function garb(look) {
+  const skin = look.skin;
+  const under = look.singlet || look.shirt || skin;
+  const sleeveless = !!(look.singlet || look.shirtStyle === 'tank');
+  return { under, sleeveless, top: look.coat || under, armTop: look.coat || (sleeveless ? skin : under), torso: look.vest || look.coat || under };
+}
+// distance from (x, y) to the segment a-b
+function segD(x, y, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  const t = l2 ? clamp(((x - ax) * dx + (y - ay) * dy) / l2, 0, 1) : 0;
+  return Math.hypot(ax + dx * t - x, ay + dy * t - y);
+}
+// five-pointed star (star-shaped sunglasses)
+function starAt(sc, c, r, col) {
+  sc.dot(c[0], c[1], r * 0.55, col);
+  for (let k = 0; k < 5; k++) { const a = (-90 + k * 72) * DEG; sc.line(c, [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r], r * 0.24, col); }
+}
+// sequins catch the light; run last, over everything the coat covers
+function gearFinish(sc, look) {
+  if (!(look.coat && look.coatTex === 'sequin')) return;
+  const pb = sc.pb;
+  for (let y = pb.y0; y <= pb.y1; y++) for (let x = pb.x0; x <= pb.x1; x++) {
+    const i = y * sc.w + x;
+    if (sc.matAt(i) !== look.coat || sc.tone[i] < 1) continue;
+    const h = hsh(x, y);
+    if (h % 6 === 0) sc.retone(i, 2); else if (h % 11 === 0) sc.retone(i, -1);
+  }
 }
 function legMuscles(ps, hip, kn, an, ft, R, look, fwd, pk = 1, front = true, noTrunks = false) {
   const legCol = look.tights || look.skin;
@@ -2125,17 +2240,17 @@ function renderFigure(look, p) {
   const P = (q) => [SPR_OX + q[0], SPR_OY - q[1]];
   const fwd = [sk.FT[0], -sk.FT[1]], up = [sk.U[0], -sk.U[1]], back = [-fwd[0], -fwd[1]];
   const at = (q, f, u) => { const s = P(q); return [s[0] + fwd[0] * f + up[0] * u, s[1] + fwd[1] * f + up[1] * u]; };
-  const skin = look.skin, top = look.shirt || skin;
+  const skin = look.skin, gb = garb(look), top = gb.top;
   const trunksCol = look.tights && !look.trunksOver ? look.tights : look.trunks;
   const w = look.w;
   const opt = (k, far) => ({ k, far, skin });
 
-  const armPs = (A, far) => { const ps = []; armMuscles(ps, P(A[0]), P(A[1]), P(A[2]), R, top, skin, look, fwd, 1, far); return ps; };
+  const armPs = (A, far) => { const ps = []; armMuscles(ps, P(A[0]), P(A[1]), P(A[2]), R, gb.armTop, skin, look, fwd, 1, far); return ps; };
   const legPs = (Lg, foot) => { const ps = []; const bt = legMuscles(ps, P(Lg[0]), P(Lg[1]), P(Lg[2]), P(foot), R, look, fwd); return { ps, bt, an: P(Lg[2]) }; };
   const torsoPs = () => {
     const H = P(sk.H), M = P(sk.M), S = P(sk.S), C = P(sk.C);
     const ps = [];
-    const torsoCol = look.vest || top;
+    const torsoCol = gb.torso;
     // hips and trunks, glutes behind
     const hipR = R.waist / Math.max(1, Math.sqrt(w) * 0.92);
     ps.push(scPrim(at(sk.H, R.waist * 0.12, -2.2 * K), at(sk.H, R.waist * 0.05, 1.3 * K), hipR * 0.9, hipR * 0.92, trunksCol, { pri: 0.8 }));
@@ -2155,9 +2270,15 @@ function renderFigure(look, p) {
     const tr = at(sk.S, -0.9 * K, 0.6 * K);
     ps.push(scPrim(tr, v2.along(tr, C, 0.25), R.chest * 0.46, R.chest * 0.3, top, { mus: 1, bump: 0.25 })); // trapezius
     if (look.pads) ps.push(scPrim(S, S, 4.3 * w * K, 4.3 * w * K, look.pads, { pri: 2, bump: 0.45, shiny: 1 }));
+    // a robe's feather collar sits up around the back of the neck
+    if (look.coat && look.coatTex === 'sequin') ps.push(scPrim(at(sk.S, -R.chest * 0.35, 0.9 * K), at(sk.S, R.chest * 0.2, 0.2 * K), R.chest * 0.48, R.chest * 0.4, look.coatTrim, { pri: 2, tex: 'fur', bump: 0.3 }));
     return ps;
   };
   // ---- far limbs, torso, near leg, head, near arm
+  if (look.sash) { // the sash tail hangs behind the hip, behind everything else
+    const t0 = at(sk.H, -R.waist * 0.75, 0.6 * K), t1 = [t0[0] - fwd[0] * 1.6 * K, t0[1] + 4.5 * K], t2 = [t1[0] - fwd[0] * 0.8 * K, t1[1] + 3.6 * K];
+    sc.group([scPrim(t0, t1, 1.15 * K, 0.85 * K, look.sash), scPrim(t1, t2, 0.85 * K, 1.0 * K, look.sash)], opt(0.6 * K));
+  }
   sc.group(armPs(sk.armF, true), opt(1.2 * K, true));
   sc.group(legPs(sk.legF, sk.footF).ps, opt(1.3 * K, true));
   sc.group(torsoPs(), opt(1.8 * K));
@@ -2166,6 +2287,18 @@ function renderFigure(look, p) {
   sc.group(legN.ps, opt(1.3 * K));
   // boot laces on the near boot
   if (!look.fur) { const a = v2.add(legN.bt, fwd, R.sh * 0.74), b = v2.add(legN.an, fwd, R.sh * 0.62); const lc = mix(look.boots, '#ffffff', 0.55); for (let i = 1; i < 5; i++) { const q = v2.along(a, b, i / 5); sc.flat(q[0], q[1], (i & 1) ? lc : shade(look.boots, 0.5)); } }
+  // long coats and robes hang straight down from the waist, over both legs
+  if (look.coat && look.coatLen > 0.05) {
+    // a few hanging folds side by side: a flared skirt with a softly scalloped hem
+    const len = look.coatLen * (L.th + L.sh);
+    const w0 = at(sk.H, -R.waist * 0.2, 1.6 * K), top0 = R.waist * 0.95, bot = R.waist * 1.2 + len * 0.06;
+    const hx = Math.sign(fwd[0]) || 1, ps = [];
+    for (let k = 0; k < 4; k++) {
+      const t = k / 3 * 2 - 1;
+      ps.push(scPrim([w0[0] + hx * t * top0 * 0.5, w0[1]], [w0[0] - hx * 0.8 * K + hx * t * bot * 0.78, w0[1] + len], top0 * 0.55, bot * 0.32, look.coat));
+    }
+    sc.group(ps, opt(1.4 * K));
+  }
   // ---- head
   const C = P(sk.C), HF = [sk.HF[0], -sk.HF[1]], HU = [sk.HU[0], -sk.HU[1]];
   const hr = L.hr / K;
@@ -2180,6 +2313,7 @@ function renderFigure(look, p) {
   paintHeadSide(sc, look, C, HF, HU, hr, headGid, !!p.ko);
   // ---- near arm last (it crosses in front of everything)
   sc.group(armPs(sk.armN, false), opt(1.2 * K));
+  gearFinish(sc, look);
   sc.pb.outline(OUTLINE);
   const cr = sc.pb.toCropped(SPR_OX, SPR_OY);
   const hand = [sk.armN[2][0], sk.armN[2][1]];
@@ -2212,6 +2346,26 @@ function sideTorsoDetail(sc, look, sk, P, at, fwd, up, back, top) {
     const f0 = at(sk.M, R.chest * 0.15, -1.5 * K), f1 = at(sk.S, -R.chest * 0.1, -2.5 * K);
     for (let i = 0; i <= 10; i++) { const q = v2.along(f0, f1, i / 10); if (i % 3 === 0) sc.flat(q[0], q[1], tint(look.vest, 0.45)); } // stitching
   }
+  const gb = garb(look);
+  const S0 = P(sk.S), H0 = P(sk.H);
+  const loc = (x, y, o) => { const dx = x + 0.5 - o[0], dy = y + 0.5 - o[1]; return [dx * fwd[0] + dy * fwd[1], dx * up[0] + dy * up[1]]; };
+  // singlets and tank tops: bare shoulders above the neckline, straps over the top
+  if (look.singlet || look.shirtStyle === 'tank') {
+    const gar = gb.under, sw = look.singlet ? 1.05 * K : 2.0 * K;
+    each((x, y, i) => {
+      if (sc.matAt(i) !== gar) return;
+      const [f, u] = loc(x, y, S0);
+      if (u > -2.9 * K - Math.max(0, f) * 0.2 && Math.abs(f - R.chest * 0.08) > sw) sc.repaint(x, y, skin);
+      else if (look.singletC2 && f < -R.chest * 0.3 && u < -2.9 * K && u > -sk.L.to * 0.88) sc.repaint(x, y, look.singletC2);
+    });
+  }
+  if (look.coat) { // open front: what's underneath shows down the chest, a trimmed lapel
+    const a = at(sk.M, R.chest * 0.62, -0.8 * K), b = at(sk.S, R.chest * 0.56, -1.2 * K);
+    for (let i = 0; i <= 14; i++) { const q = v2.along(a, b, i / 14); for (let d = -2; d <= 2; d++) sc.repaint(Math.floor(q[0] + d), Math.floor(q[1]), d < -1 ? (look.coatTrim || tint(look.coat, 0.3)) : gb.under, 0); }
+  }
+  if (look.tie) { const a = at(sk.S, R.chest * 0.66, -1.3 * K), b = at(sk.M, R.chest * 0.74, 0.2 * K); for (let i = 0; i <= 12; i++) { const q = v2.along(a, b, i / 12); sc.repaint(Math.floor(q[0] + 1), Math.floor(q[1]), look.tie, 0); sc.repaint(Math.floor(q[0]), Math.floor(q[1]), look.tie, 0); } }
+  if (look.emblem) { const e = at(sk.S, R.chest * 0.6, -4.4 * K); sc.dot(e[0], e[1], 1.0 * K, look.emblem); sc.dot(e[0] + fwd[0] * 0.5, e[1] - 0.6, 0.35 * K, OUTLINE); }
+  if (look.sash) each((x, y, i) => { const m = sc.matAt(i); if (m !== look.trunks && m !== skin && m !== look.tights) return; const u = loc(x, y, H0)[1]; if (u > -0.5 * K && u < 1.9 * K) sc.repaint(x, y, look.sash, u > 1.3 * K ? 1 : 0); });
   if (look.stripes) each((x, y, i) => { if (sc.matAt(i) === top && (Math.floor((x * up[1] - y * up[0] + 400) / (2 * K)) & 1)) sc.repaint(x, y, look.stripes); });
   if (look.shirt && look.tatter) each((x, y, i) => { if (sc.matAt(i) === look.shirt && hsh(x, y) % 9 === 0) sc.repaint(x, y, look.shirt, -2); });
   if (look.starTrunks) starsOn(sc, look.trunks);
@@ -2234,10 +2388,17 @@ function paintHeadSide(sc, look, C, HF, HU, hr, headGid, ko) {
   const K = SPRITE_K;
   const hair = look.hair || { style: 'bald', c: '#000' };
   const st = hair.style, hc = hair.c;
+  const geo = st === 'curly' ? 'wild' : st; // curls: the wild mane's shape, a clumped texture
   const pt = (f, u) => [C[0] + (HF[0] * f + HU[0] * u) * K, C[1] + (HF[1] * f + HU[1] * u) * K];
   const R2 = (hr + 12) * K;
-  const hatBrim = (f, u) => look.hat && Math.abs(u - (hr - 1)) < 0.9 && f > -7.5 && f < 8.5;
-  const hatCrown = (f, u) => look.hat && u > hr - 1.4 && u < hr + 3.6 && f > -3.6 && f < 3.6;
+  const wide = look.hatStyle === 'wide';
+  const hatBrim = (f, u) => look.hat && Math.abs(u - (hr - 1)) < (wide ? 0.7 : 0.9) && f > (wide ? -9.8 : -7.5) && f < (wide ? 10.8 : 8.5);
+  const hatCrown = (f, u) => look.hat && u > hr - 1.4 && u < hr + (wide ? 2.7 : 3.6) && f > (wide ? -4.3 : -3.6) && f < (wide ? 4.3 : 3.6);
+  const hatCol = (f, u) => (look.hatBand && !hatBrim(f, u) && u < hr + 0.5 ? look.hatBand : look.hat);
+  const lucha = look.mask === 'luchador' || look.mask === 'dragon';
+  // bandana: polka dots in the second colour
+  const dots = (f, u) => { const a = ((f * 0.55) % 1 + 1) % 1, b = ((u * 0.55) % 1 + 1) % 1; return Math.hypot(a - 0.5, b - 0.5) < 0.2; };
+  const crestH = (f) => hr + 0.9 + 1.5 * (1 - Math.abs((((f * 0.7) % 1) + 1) % 1 - 0.5) * 2); // dragon fin: saw teeth
   for (let y = Math.floor(C[1] - R2); y <= C[1] + R2; y++) {
     for (let x = Math.floor(C[0] - R2); x <= C[0] + R2; x++) {
       if (x < 0 || y < 0 || x >= sc.w || y >= sc.h) continue;
@@ -2248,20 +2409,27 @@ function paintHeadSide(sc, look, C, HF, HU, hr, headGid, ko) {
       if (!own) {
         // loose hair, beard, hat brim: outside the skull, over whatever is behind
         let hcol = null;
-        if (hatBrim(f, u) || hatCrown(f, u)) hcol = look.hat;
+        if (hatBrim(f, u) || hatCrown(f, u)) hcol = hatCol(f, u);
+        else if (look.bandana && (Math.hypot(f + hr + 0.1, u - 1.1) < 1.45 || segD(f, u, -hr - 0.6, 0.9, -hr - 3.5, -2.4) < 0.75 || segD(f, u, -hr - 0.4, 0.5, -hr - 2.1, -3.1) < 0.65)) hcol = look.bandana;
+        else if (look.mask === 'dragon' && u > 0.3 && f < 2.6 && f > -hr - 0.6 && dist > hr - 0.3 && dist <= crestH(f)) hcol = look.maskC2;
         else if (look.beard && Math.hypot(f - 2.4, u + hr - 0.1) < 2.7) hcol = look.beard;
+        else if (look.goatee && Math.hypot(f - (hr - 1.3), u + hr - 0.3) < 1.45) hcol = look.goatee;
         else if (st === 'mullet' && f < -1.0 && f > -hr - 2.0 && u < 1.4 && u > -9.8 - f * 0.15) hcol = hc;
-        else if (st === 'wild' && ((dist <= hr + 2.7 && !(f > 0.8 && u < 2.4)) || (f < -0.5 && f > -hr - 3.6 && u > -11 && u < 2))) hcol = hc;
+        else if (geo === 'wild' && ((dist <= hr + 2.7 && !(f > 0.8 && u < 2.4)) || (f < -0.5 && f > -hr - 3.6 && u > -11 && u < 2))) hcol = hc;
         else if (st === 'long' && f < -0.8 && f > -hr - 2.1 && u < 2.2 && u > -11.5) hcol = hc;
+        else if (st === 'feathered' && ((f < -0.4 && f > -hr - 2.4 && u < 2.8 && u > -6.6 - Math.min(0, f + hr) * 0.4) || (dist <= hr + 1.6 && u > 1.0 && f < 2.9))) hcol = hc;
         else if (st === 'shaggy' && f < -1.0 && f > -hr - 1.6 && u < 1.2 && u > -6.8) hcol = hc;
         else if (st === 'mohawk' && dist <= hr + 3.3 && u > -0.6 && f < 3.4 && f > -hr - 1.2) hcol = hc;
         else if (st === 'topknot' && Math.hypot(f + 1.8, u - hr - 1.4) < 2.5) hcol = hc;
         if (!hcol) continue;
         let t;
-        if (hcol === look.hat) t = (hatBrim(f, u) ? (u > hr - 1 ? 3 : 1) : u < hr - 0.2 ? 1 : (f < 0 ? 3 : 4));
+        if (hcol === look.hat || hcol === look.hatBand) t = (hatBrim(f, u) ? (u > hr - 1 ? 3 : 1) : u < hr - 0.2 ? 1 : (f < 0 ? 3 : 4));
+        else if (hcol === look.bandana || (look.mask === 'dragon' && hcol === look.maskC2)) t = f < -hr ? 2 : 3;
         else {
           t = 3 - (u < -4 ? 1 : 0) - (f < -hr - 0.5 ? 1 : 0) + (u > hr * 0.5 ? 1 : 0);
           if (Math.floor(u * 1.6 + f * 0.5 + (hsh(x, 0) % 3) * 0.3) % 3 === 0) t--; // strands
+          if (st === 'curly' && hsh(x >> 1, y >> 1) % 3 === 0) t -= 1;
+          if (st === 'feathered' && Math.floor(u * 1.2 - f * 0.6) % 3 === 0) t += 1;
           if (st === 'mohawk' && dist > hr + 2.4) t++;
         }
         t = clamp(t, 0, 5);
@@ -2274,22 +2442,26 @@ function paintHeadSide(sc, look, C, HF, HU, hr, headGid, ko) {
         const tp = st === 'slick' ? 2.5 : 2.3;
         if (u > tp + Math.max(0, f - 1.2) * 0.28 || (f < -1.0 && u > -1.9) || (f < 0.7 && u > -1.2 && st !== 'slick')) { col = hc; if (st === 'slick') { if (Math.floor(u * 1.8 + f * 0.6) % 3 === 0) dt = 1; } else if (hsh(x, y) % 4 === 0) dt = -1; }
       }
-      if (st === 'wild' && !(f > 0.8 && u < 2.4)) { col = hc; if (hsh(x, y) % 3 === 0) dt = -1; }
+      if (geo === 'wild' && !(f > 0.8 && u < 2.4)) { col = hc; if (hsh(x, y) % 3 === 0 || (st === 'curly' && hsh(x >> 1, y >> 1) % 3 === 0)) dt = -1; }
       if (st === 'long' && (u > 2.2 + Math.max(0, f - 1.2) * 0.25 || f < -0.8)) { col = hc; if (Math.floor(u * 1.5 + f * 0.4) % 3 === 0) dt = -1; }
+      if (st === 'feathered' && (u > 1.9 + Math.max(0, f - 1.4) * 0.3 || f < -0.6)) { col = hc; if (Math.floor(u * 1.6 - f * 0.5) % 3 === 0) dt = 1; }
       if (st === 'mohawk' && u > -0.5 && f < 3.4 && dist > hr - 1.4) col = hc;
       if (st === 'mohawk' && !col && u > -1 && f < 2) { col = look.skin; dt = -1; } // shaved sides
+      if (look.bandana && u > 0.9 + Math.max(0, f - 1.6) * 0.35) { col = dots(f, u) && look.bandanaC2 ? look.bandanaC2 : look.bandana; dt = 0; }
       if (look.mask === 'hockey') { if (f > -0.2) { col = '#ece6d6'; dt = 0; } else if (f > -1.3) { col = '#5a4030'; dt = 0; } }
-      if (look.mask === 'luchador') {
+      if (lucha) {
         col = look.maskC; dt = 0;
-        if (u > 1.8 && dist > hr - 1.8 && (Math.floor(f + 20) & 1)) col = look.maskC2;
-        if (Math.hypot(f - (hr - 2.2), u - 1) < 2.2) col = look.maskC2;
-        if (f > hr - 1.6 && u < -1.1 && u > -3.5) col = look.maskC2;
-        if (f < -hr + 2 && Math.abs(u + 0.4) < 2.6 && (Math.floor(u * 1.3 + 9) & 1)) col = '#f0f0f0'; // laces
+        if (look.mask === 'dragon') { const su = u * 0.8 + (Math.floor(f * 0.8 + 20) & 1) * 0.5; if (su - Math.floor(su) < 0.3) dt = -1; } // scales
+        else if (u > 1.8 && dist > hr - 1.8 && (Math.floor(f + 20) & 1)) col = look.maskC2;
+        if (Math.hypot(f - (hr - 2.2), u - 1) < 2.2) { col = look.maskC2; dt = 0; }
+        if (f > hr - 1.6 && u < -1.1 && u > -3.5) { col = look.maskC2; dt = 0; }
+        if (f < -hr + 2 && Math.abs(u + 0.4) < 2.6 && (Math.floor(u * 1.3 + 9) & 1)) { col = '#f0f0f0'; dt = 0; } // laces
       }
       if (look.paint && f > 0.4 && u > -1.3) { col = look.paint; dt = 0; }
       if (look.beard && dist <= hr + 0.9 && u < -1.1 && f > -1.6) { col = look.beard; dt = hsh(x, y) % 4 === 0 ? -1 : 0; }
-      if (hatCrown(f, u)) { col = look.hat; dt = u < hr - 0.2 ? -2 : 0; }
-      if (st === 'bald' && !look.mask && Math.hypot(f + 0.6, u - hr + 1.6) < 1.1) { col = look.skin; dt = 2; } // scalp shine
+      if (look.goatee && dist <= hr + 0.6 && u < -2.3 && f > hr - 2.7) { col = look.goatee; dt = hsh(x, y) % 4 === 0 ? -1 : 0; }
+      if (hatCrown(f, u)) { col = hatCol(f, u); dt = u < hr - 0.2 ? -2 : 0; }
+      if (st === 'bald' && !look.mask && !look.bandana && Math.hypot(f + 0.6, u - hr + 1.6) < 1.1) { col = look.skin; dt = 2; } // scalp shine
       if (col) sc.repaint(x, y, col, dt);
     }
   }
@@ -2322,7 +2494,19 @@ function paintHeadSide(sc, look, C, HF, HU, hr, headGid, ko) {
     [[hr - 2.8, -2.2], [hr - 1.6, -1.6], [hr - 0.9, -0.4], [hr - 3, -3.4]].forEach((q) => { const a = pt(q[0], q[1]); sc.dot(a[0], a[1], 0.45 * K, '#4a4038'); });
     [[hr - 4, 3.2], [hr - 3, 3.7], [hr - 2, 3.2]].forEach((q) => { const a = pt(q[0], q[1]); sc.dot(a[0], a[1], 0.55 * K, '#c42020'); });
   }
-  if (look.mustache) { sc.line(pt(hr - 2.3, -1.75), pt(hr + 0.1, -1.85), 0.62 * K, look.mustache); sc.line(pt(hr - 2.0, -2.0), pt(hr - 2.1, -3.1), 0.5 * K, look.mustache); }
+  if (look.mustache) {
+    sc.line(pt(hr - 2.3, -1.75), pt(hr + 0.1, -1.85), 0.62 * K, look.mustache);
+    sc.line(pt(hr - 2.0, -2.0), pt(hr - 2.2, look.mustacheStyle === 'horseshoe' ? -4.6 : -3.1), (look.mustacheStyle === 'horseshoe' ? 0.58 : 0.5) * K, look.mustache);
+  }
+  if (look.goatee) sc.line(pt(hr - 2.1, -1.8), pt(hr - 0.1, -1.95), 0.45 * K, look.goatee);
+  if (look.shades) {
+    const c1 = look.shadesC, c2 = look.shadesC2 || '#ffffff';
+    if (look.shades === 'star') starAt(sc, pt(ef + 0.35, 0.9), 1.55 * K, c1);
+    else { sc.line(pt(ef - 1.5, 1.05), pt(ef + 1.7, 0.8), 0.82 * K, c1); sc.line(pt(ef - 1.4, 1.1), pt(-0.5, 0.75), 0.32 * K, c2); }
+    const hl = pt(ef + 0.7, 1.3); sc.dot(hl[0], hl[1], 0.32 * K, c2);
+  }
+  // long hair hanging down over the face
+  if (look.hairFace && !look.mask) [[hr - 3.6, 0], [hr - 0.2, 1]].forEach(([f0, k]) => sc.line(pt(f0 - 0.3, 2.6), pt(f0 + 0.3, -hr - 1.4), 0.42 * K, k ? shade(hc, 0.8) : hc));
 }
 
 // ---------------------------------------------------------------------
@@ -2356,7 +2540,7 @@ function renderFigureFB(look, p, view) {
   };
   const xy = (q) => [q[0], q[1]];
   const persp = (d) => 1 + clamp(d, -26 * K, 30 * K) / ((lying ? 150 : 110) * K);
-  const skin = look.skin, top = look.shirt || skin;
+  const skin = look.skin, gb = garb(look), top = gb.top;
   const trunksCol = look.tights && !look.trunksOver ? look.tights : look.trunks;
   const hs = (p.hs || 0) * K;
   const parts = [];
@@ -2391,7 +2575,7 @@ function renderFigureFB(look, p, view) {
   // ---- torso
   const torsoPts = [H0, M0, S0];
   parts.push({ d: key(torsoPts, 0, 0.5 * K), fn: () => {
-    const torsoCol = look.vest || top;
+    const torsoCol = gb.torso;
     const ps = [];
     [1, -1].forEach((side) => {
       const H = P3(sk.H, side * waistSep), M = P3(sk.M, side * (torsoSep + waistSep) / 2), S = P3(sk.S, side * torsoSep);
@@ -2418,6 +2602,8 @@ function renderFigureFB(look, p, view) {
     });
     if (!paintFront) [1, -1].forEach((side) => { const g = P3([sk.H[0] - sk.U[0] * 1.6 * K, sk.H[1] - sk.U[1] * 1.6 * K], side * waistSep * 1.25); ps.push(scPrim(xy(g), xy(g), R.waist * 0.62, R.waist * 0.62, trunksCol, { mus: 1, bump: 0.3, pri: 0.8 })); });
     if (look.pads) [1, -1].forEach((sd) => { const q = P3(sk.S, sd * armSep * 0.92); ps.push(scPrim(xy(q), xy(q), 4.3 * look.w * K * 0.92, 4.3 * look.w * K * 0.92, look.pads, { pri: 2, bump: 0.45, shiny: 1 })); });
+    // the robe's feather collar rings the neck
+    if (look.coat && look.coatTex === 'sequin') { const a = at(S0, 0.6 * K, -torsoSep * 1.05), b = at(S0, 0.6 * K, torsoSep * 1.05); ps.push(scPrim(a, b, R.chest * 0.46, R.chest * 0.46, look.coatTrim, { pri: 2, tex: 'fur', bump: 0.3 })); }
     sc.group(ps, opt(1.9 * K));
     fbTorsoDetail(sc, look, sk, P3, at, S0, M0, paintFront, armSep, top);
   } });
@@ -2428,10 +2614,28 @@ function renderFigureFB(look, p, view) {
     parts.push({ d: key([el, hd], 0, 0.2 * K), fn: () => {
       const pe = persp((el[2] + hd[2]) / 2);
       const ps = [];
-      armMuscles(ps, xy(sh), xy(el), xy(hd), R, top, skin, side > 0 ? look : { ...look, elbowPad: null }, outward(el), pe);
+      armMuscles(ps, xy(sh), xy(el), xy(hd), R, gb.armTop, skin, side > 0 ? look : { ...look, elbowPad: null }, outward(el), pe);
       sc.group(ps, opt(1.2 * K));
     } });
   });
+  // ---- long coats: two panels hanging from the hips (open at the front), one more behind
+  const torsoKey = key(torsoPts, 0, 0.5 * K);
+  if (look.coat && look.coatLen > 0.05) parts.push({ d: torsoKey + 0.15 * K, fn: () => {
+    const len = look.coatLen * (L.th + L.sh), ps = [];
+    // each panel is two hanging folds, so the hem is scalloped rather than one round blob
+    (paintFront ? [1, -1] : [1, 0, -1]).forEach((sd) => [-0.5, 0.5].forEach((fo2) => {
+      const s0 = sd * waistSep * 1.55 + fo2 * waistSep * 0.9;
+      const a0 = P3([sk.H[0], sk.H[1] + 1.4 * K], s0), a1 = P3([sk.H[0], sk.H[1] - len], s0 * 1.3 + sd * waistSep * 0.5);
+      ps.push(scPrim(xy(a0), xy(a1), R.waist * 0.42, R.waist * 0.4 + len * 0.02, look.coat));
+    }));
+    sc.group(ps, opt(1.4 * K));
+  } });
+  // the sash tail hangs off one hip
+  if (look.sash) parts.push({ d: torsoKey + 0.05 * K, fn: () => {
+    const sd = paintFront ? 1 : -1;
+    const a0 = P3([sk.H[0], sk.H[1] + 0.6 * K], sd * waistSep * 1.5), a1 = P3([sk.H[0], sk.H[1] - 4 * K], sd * waistSep * 1.9), a2 = P3([sk.H[0], sk.H[1] - 7.6 * K], sd * waistSep * 1.7);
+    sc.group([scPrim(xy(a0), xy(a1), 1.15 * K, 0.85 * K, look.sash), scPrim(xy(a1), xy(a2), 0.85 * K, 1.0 * K, look.sash)], opt(0.6 * K));
+  } });
   // ---- head
   const Cp = P3(sk.C, hs);
   parts.push({ d: lying ? key([Cp], 0, 0.1 * K) + 40 * K : 4 * K, fn: () => {
@@ -2458,6 +2662,7 @@ function renderFigureFB(look, p, view) {
     paintHeadFB(sc, look, C, HX, HY, L.hr, paintFront, { yaw: yawH, gid, lying, ko: !!p.ko });
   } });
   parts.sort((a, b) => a.d - b.d).forEach((q) => q.fn());
+  gearFinish(sc, look);
   sc.pb.outline(OUTLINE);
   const cr = sc.pb.toCropped(SPR_OX, SPR_OY);
   const hn = P3(sk.armN[2], armSep + spread(p.as, 0)), C = P3(sk.C, hs);
@@ -2467,8 +2672,42 @@ function renderFigureFB(look, p, view) {
 }
 
 function fbTorsoDetail(sc, look, sk, P3, at, S0, M0, paintFront, armSep, top) {
-  const K = SPRITE_K, skin = look.skin;
+  const K = SPRITE_K, skin = look.skin, R = sk.R, gb = garb(look);
   const each = (fn) => { for (let y = sc.pb.y0; y <= sc.pb.y1; y++) for (let x = sc.pb.x0; x <= sc.pb.x1; x++) fn(x, y, y * sc.w + x); };
+  // body-local coordinates of a pixel: a = up the torso from the shoulders, b = across it
+  const upv = nrm2([S0[0] - M0[0], S0[1] - M0[1]]), acr = [-upv[1], upv[0]];
+  const loc = (x, y, o) => { const dx = x + 0.5 - o[0], dy = y + 0.5 - o[1]; return [dx * upv[0] + dy * upv[1], dx * acr[0] + dy * acr[1]]; };
+  const torsoW = R.chest * 1.25;
+  if (look.singlet || look.shirtStyle === 'tank') {
+    const gar = gb.under, sw = look.singlet ? 1.05 * K : 1.9 * K, bs = R.chest * 0.62;
+    const strapSide = paintFront ? 1 : -1; // a single strap goes over his left shoulder
+    each((x, y, i) => {
+      if (sc.matAt(i) !== gar) return;
+      const [a, b] = loc(x, y, S0);
+      let bare;
+      if (look.strap === 1) {
+        const tl = clamp((b * strapSide + torsoW) / (2 * torsoW), 0, 1);
+        bare = a > lerp(-6.8 * K, -2.4 * K, tl) && !(Math.abs(b - strapSide * bs) < sw && a > -4.5 * K);
+      } else bare = a > (paintFront ? -3.1 * K : -2.2 * K) && Math.abs(Math.abs(b) - bs) > sw;
+      if (bare) sc.repaint(x, y, skin);
+      else if (look.singletC2 && Math.abs(b) > R.chest * 0.78 && a > -sk.L.to * 0.9) sc.repaint(x, y, look.singletC2);
+    });
+  }
+  if (look.coat && paintFront) { // open front, like the vest: shirt or chest down the middle, trimmed lapels
+    const a = at(M0, -1.4 * K, 0), b2 = at(S0, -1.0 * K, 0);
+    for (let i = 0; i <= 14; i++) { const q = v2.along(a, b2, i / 14); const wv = 1.8 + (i / 14) * 1.6; for (let d = -Math.ceil(wv); d <= Math.ceil(wv); d++) { const r = at(q, 0, d); sc.repaint(Math.floor(r[0]), Math.floor(r[1]), Math.abs(d) >= Math.ceil(wv) ? (look.coatTrim || tint(look.coat, 0.3)) : gb.under, 0); } }
+  }
+  if (look.tie && paintFront) { const a = at(S0, -1.2 * K, 0), b = at(S0, -8.2 * K, 0.3 * K); sc.line(a, b, 0.62 * K, look.tie); sc.dot(a[0], a[1], 0.95 * K, shade(look.tie, 0.8)); }
+  if (look.emblem && paintFront) {
+    const e = at(S0, -4.4 * K, 0);
+    [-1, 1].forEach((sd) => sc.line(at(e, 0.3 * K, sd * 0.9 * K), at(e, 0.9 * K, sd * 2.6 * K), 0.38 * K, look.emblem)); // wings
+    sc.dot(e[0], e[1], 1.0 * K, look.emblem);
+    [-1, 1].forEach((sd) => { const q = at(e, 0.15 * K, sd * 0.42 * K); sc.dot(q[0], q[1], 0.3 * K, OUTLINE); });
+  }
+  if (look.sash) {
+    const H0 = P3(sk.H, 0);
+    each((x, y, i) => { const m = sc.matAt(i); if (m !== look.trunks && m !== skin && m !== look.tights) return; const a = loc(x, y, H0)[0]; if (a > -0.5 * K && a < 1.9 * K) sc.repaint(x, y, look.sash, a > 1.3 * K ? 1 : 0); });
+  }
   if (look.vest && paintFront) {
     const a = at(M0, -1 * K, 0), b2 = at(S0, -1.2 * K, 0);
     for (let i = 0; i <= 14; i++) { const q = v2.along(a, b2, i / 14); const wv = 2.2 + (i / 14) * 1.4; for (let d = -Math.ceil(wv); d <= Math.ceil(wv); d++) { const r = at(q, 0, d); sc.repaint(Math.floor(r[0]), Math.floor(r[1]), Math.abs(d) >= Math.ceil(wv) ? tint(look.vest, 0.3) : skin, 0); } }
@@ -2487,6 +2726,7 @@ function paintHeadFB(sc, look, C, HX, HY, hrPx, front, opt = {}) {
   const K = SPRITE_K, hr = hrPx / K;
   const hair = look.hair || { style: 'bald', c: '#000' };
   const hc = hair.c, st = hair.style;
+  const geo = st === 'curly' ? 'wild' : st;
   const yaw = opt.yaw != null ? opt.yaw : FB_YAW;
   const fo = front ? Math.sin(yaw) * hr * 0.8 : 0;
   const gid = opt.gid;
@@ -2495,8 +2735,13 @@ function paintHeadFB(sc, look, C, HX, HY, hrPx, front, opt = {}) {
   const dot = (lx, ly, col, r = 0.62) => { const q = at(lx, ly); sc.dot(q[0], q[1], r * K, col); };
   const line = (a, b, r, col) => sc.line(at(a[0], a[1]), at(b[0], b[1]), r * K, col);
   const skinDk = mix(shade(look.skin, 0.45), '#3a1020', 0.25);
-  const hatBand = (lx, ly) => look.hat && Math.abs(ly - hr * 0.55) < 0.9 && Math.abs(lx) < hr + 3.6;
-  const hatCrown = (lx, ly) => look.hat && ly > hr * 0.55 && ly < hr + 3.3 && Math.abs(lx) < hr * 0.82;
+  const wide = look.hatStyle === 'wide';
+  const hatBand = (lx, ly) => look.hat && Math.abs(ly - hr * 0.55) < (wide ? 0.75 : 0.9) && Math.abs(lx) < hr + (wide ? 5.6 : 3.6);
+  const hatCrown = (lx, ly) => look.hat && ly > hr * 0.55 && ly < hr + (wide ? 2.5 : 3.3) && Math.abs(lx) < hr * (wide ? 0.92 : 0.82);
+  const hatCol = (lx, ly) => (look.hatBand && hatCrown(lx, ly) && ly < hr * 0.55 + 1.4 ? look.hatBand : look.hat);
+  const lucha = look.mask === 'luchador' || look.mask === 'dragon';
+  const dots = (a, b) => { const p = ((a * 0.55) % 1 + 1) % 1, q = ((b * 0.55) % 1 + 1) % 1; return Math.hypot(p - 0.5, q - 0.5) < 0.2; };
+  const crest = (lx, ly, dist) => look.mask === 'dragon' && Math.abs(lx - fo * 0.3) < 1.5 - Math.max(0, dist - hr) * 0.25 && ly > hr * 0.1 && dist > hr - 0.3 && dist <= hr + 2.0 + 1.6 * (1 - Math.abs((((lx * 0.9 + ly * 0.4) % 1) + 1) % 1 - 0.5) * 2);
   const R2 = hrPx + 9 * K;
   for (let y = Math.floor(cy - R2); y <= cy + R2; y++) for (let x = Math.floor(cx - R2); x <= cx + R2; x++) {
     if (x < 0 || y < 0 || x >= sc.w || y >= sc.h) continue;
@@ -2511,64 +2756,77 @@ function paintHeadFB(sc, look, C, HX, HY, hrPx, front, opt = {}) {
         if ((st === 'short' || st === 'mullet' || st === 'shaggy' || st === 'topknot') && (ly > hr * 0.4 - Math.abs(lx - fo * 0.3) * 0.08 || (Math.abs(lx - fo * 0.2) > hr * 0.8 && ly > -0.6))) { col = hc; if (hsh(x, y) % 4 === 0) dt = -1; }
         if (st === 'slick' && (ly > hr * 0.5 || (Math.abs(lx - fo * 0.2) > hr * 0.84 && ly > 0))) { col = hc; if (Math.floor(lx * 1.2 + ly * 2) % 3 === 0) dt = 1; }
         if (st === 'long' && (ly > hr * 0.42 || Math.abs(lx - fo * 0.2) > hr * 0.74)) { col = hc; if (Math.floor(lx * 1.5) % 3 === 0) dt = -1; }
-        if (st === 'wild' && (ly > hr * 0.3 || Math.abs(lx - fo * 0.3) > hr * 0.66)) { col = hc; if (hsh(x, y) % 3 === 0) dt = -1; }
+        if (st === 'feathered' && (ly > hr * 0.36 || Math.abs(lx - fo * 0.2) > hr * 0.78)) { col = hc; if (Math.floor(lx * 0.9 - ly * 1.4) % 3 === 0) dt = 1; }
+        if (geo === 'wild' && (ly > hr * 0.3 || Math.abs(lx - fo * 0.3) > hr * 0.66)) { col = hc; if (hsh(x, y) % 3 === 0 || (st === 'curly' && hsh(x >> 1, y >> 1) % 3 === 0)) dt = -1; }
         if (st === 'mohawk' && Math.abs(lx - fo * 0.3) < 2.8 && ly > hr * 0.15) col = hc;
         if (st === 'mohawk' && !col && ly > hr * 0.1) { col = look.skin; dt = -1; }
-        if (st === 'bald' && !look.mask && Math.hypot(lx + hr * 0.35, ly - hr * 0.6) < 1.1) { col = look.skin; dt = 2; }
+        if (st === 'bald' && !look.mask && !look.bandana && Math.hypot(lx + hr * 0.35, ly - hr * 0.6) < 1.1) { col = look.skin; dt = 2; }
+        if (look.bandana && ly > hr * 0.3 - Math.abs(lx - fo * 0.2) * 0.06) { col = look.bandanaC2 && dots(lx, ly) ? look.bandanaC2 : look.bandana; dt = 0; }
         if (look.mask === 'hockey' && Math.abs(lx - fo * 0.5) < hr * 0.86 && ly > -hr * 1.05 && ly < hr * 0.8) col = '#ece6d6';
-        if (look.mask === 'luchador') {
+        if (lucha) {
           col = look.maskC;
-          if (ly > hr * 0.55 && (Math.floor(lx + 20) & 1)) col = look.maskC2;
-          if (Math.hypot(lx - fo + 2.3, ly - 0.7) < 2.1 || Math.hypot(lx - fo - 2.3, ly - 0.7) < 2.1) col = look.maskC2;
-          if (Math.abs(lx - fo) < 2.5 && ly < -1.6 && ly > -3.5) col = look.maskC2;
+          if (look.mask === 'dragon') { const sv = ly * 0.8 + (Math.floor(lx * 0.8 + 20) & 1) * 0.5; if (sv - Math.floor(sv) < 0.3) dt = -1; }
+          else if (ly > hr * 0.55 && (Math.floor(lx + 20) & 1)) col = look.maskC2;
+          if (Math.hypot(lx - fo + 2.3, ly - 0.7) < 2.1 || Math.hypot(lx - fo - 2.3, ly - 0.7) < 2.1) { col = look.maskC2; dt = 0; }
+          if (Math.abs(lx - fo) < 2.5 && ly < -1.6 && ly > -3.5) { col = look.maskC2; dt = 0; }
         }
         if (look.paint && ly > -0.7) col = look.paint;
         if (look.beard && ly < -0.9 && dist <= hr + 1.2) { col = look.beard; dt = hsh(x, y) % 4 === 0 ? -1 : 0; }
-        if (hatCrown(lx, ly)) { col = look.hat; dt = ly < hr * 0.9 ? -2 : 0; }
+        if (look.goatee && Math.abs(lx - fo) < 1.9 && ly < -2.25 && dist <= hr + 0.6) { col = look.goatee; dt = hsh(x, y) % 4 === 0 ? -1 : 0; }
+        if (hatCrown(lx, ly)) { col = hatCol(lx, ly); dt = ly < hr * 0.9 ? -2 : 0; }
       } else {
         if (st === 'mohawk' && Math.abs(lx - fo * 0.3) < 2.8 - Math.max(0, dist - hr) * 0.3 && ly > hr * 0.15 && dist <= hr + 3.8) loose = true;
         if (st === 'topknot' && Math.hypot(lx, ly - hr - 1.4) < 2.4) loose = true;
-        if (st === 'wild' && !opt.lying && dist <= hr + 2.6 && ly > -1.5) loose = true;
+        if (geo === 'wild' && !opt.lying && dist <= hr + 2.6 && ly > -1.5) loose = true;
+        if (st === 'feathered' && !opt.lying && ((dist <= hr + 1.7 && ly > 0.6) || (Math.abs(lx) < hr * 1.28 && Math.abs(lx) > hr * 0.6 && ly < 1 && ly > -hr - 1.4))) loose = true;
         if (opt.lying) { // lying face up: the hair spills out on the canvas beyond the crown
-          const len = st === 'long' ? 6.5 : st === 'wild' ? 5.5 : st === 'mullet' ? 4.6 : st === 'shaggy' ? 3 : 0;
+          const len = st === 'long' ? 6.5 : geo === 'wild' ? 5.5 : st === 'mullet' ? 4.6 : st === 'feathered' ? 4 : st === 'shaggy' ? 3 : 0;
           if (len && ly > hr * 0.1 && Math.abs(lx) < hr * 1.05 + (ly - hr * 0.1) * 0.35 && Math.hypot(lx * 0.8, ly) < hr + len) loose = true;
         } else {
           if (st === 'long' && Math.abs(lx) < hr * 1.14 && ly < 1 && ly > -hr - 4.8 && Math.abs(lx) > hr * 0.58) loose = true;
           if (st === 'mullet' && Math.abs(lx) < hr * 1.08 && ly < 0 && ly > -hr - 2.6 && Math.abs(lx) > hr * 0.6) loose = true;
         }
         if (look.beard && Math.abs(lx - fo) < hr * 0.62 && ly < -hr + 0.4 && ly > -hr - 2.7) { loose = true; col = look.beard; }
-        if (hatBand(lx, ly) || hatCrown(lx, ly)) { loose = true; col = look.hat; }
+        if (look.goatee && Math.abs(lx - fo) < 1.2 && ly < -hr + 0.3 && ly > -hr - 1.7) { loose = true; col = look.goatee; }
+        if (crest(lx, ly, dist)) { loose = true; col = look.maskC2; }
+        if (hatBand(lx, ly) || hatCrown(lx, ly)) { loose = true; col = hatCol(lx, ly); }
       }
     } else {
       if (own) {
-        if ((st === 'short' || st === 'slick' || st === 'mullet' || st === 'shaggy' || st === 'topknot') && ly > -hr * 0.45) { col = hc; if (st !== 'slick' && hsh(x, y) % 4 === 0) dt = -1; if (st === 'slick' && Math.floor(lx * 1.4 + ly) % 3 === 0) dt = 1; }
-        if (st === 'long' || st === 'wild') { col = hc; if (Math.floor(lx * 1.5) % 3 === 0) dt = -1; }
+        if ((st === 'short' || st === 'slick' || st === 'mullet' || st === 'shaggy' || st === 'topknot' || st === 'feathered') && ly > -hr * 0.45) { col = hc; if (st !== 'slick' && hsh(x, y) % 4 === 0) dt = -1; if (st === 'slick' && Math.floor(lx * 1.4 + ly) % 3 === 0) dt = 1; }
+        if (st === 'long' || geo === 'wild') { col = hc; if (Math.floor(lx * 1.5) % 3 === 0 || (st === 'curly' && hsh(x >> 1, y >> 1) % 3 === 0)) dt = -1; }
         if (st === 'mohawk') { if (Math.abs(lx) < 2.8 && ly > -hr * 0.4) col = hc; else if (ly > -hr * 0.4) { col = look.skin; dt = -1; } }
-        if (st === 'bald' && !look.mask && Math.hypot(lx + hr * 0.3, ly - hr * 0.5) < 1.1) { col = look.skin; dt = 2; }
-        if (look.mask === 'luchador') { col = look.maskC; if (Math.abs(lx) < 1.3 && ly < hr * 0.4 && ly > -hr * 0.85) col = (Math.floor(ly * 1.4 + 9) % 2) === 0 ? '#f0f0f0' : look.maskC2; }
+        if (st === 'bald' && !look.mask && !look.bandana && Math.hypot(lx + hr * 0.3, ly - hr * 0.5) < 1.1) { col = look.skin; dt = 2; }
+        if (look.bandana && ly > -hr * 0.05) { col = look.bandanaC2 && dots(lx, ly) ? look.bandanaC2 : look.bandana; dt = 0; }
+        if (lucha) { col = look.maskC; if (Math.abs(lx) < 1.3 && ly < hr * 0.4 && ly > -hr * 0.85) col = (Math.floor(ly * 1.4 + 9) % 2) === 0 ? '#f0f0f0' : look.maskC2; }
         if (look.mask === 'hockey' && Math.abs(ly - 0.6) < 0.7) col = '#4a3a2a';
-        if (hatCrown(lx, ly)) { col = look.hat; dt = ly < hr * 0.9 ? -2 : 0; }
+        if (hatCrown(lx, ly)) { col = hatCol(lx, ly); dt = ly < hr * 0.9 ? -2 : 0; }
       } else {
-        if (st === 'mullet' || st === 'long' || st === 'wild' || st === 'shaggy') {
-          const len = st === 'mullet' ? 4.6 : st === 'shaggy' ? 2.5 : st === 'wild' ? 6 : 7.6;
-          const t = -ly / (hr + len), w0 = hr * (st === 'wild' ? 1.25 : 0.95);
+        if (st === 'mullet' || st === 'long' || geo === 'wild' || st === 'shaggy' || st === 'feathered') {
+          const len = st === 'mullet' ? 4.6 : st === 'shaggy' ? 2.5 : st === 'feathered' ? 3.4 : geo === 'wild' ? 6 : 7.6;
+          const t = -ly / (hr + len), w0 = hr * (geo === 'wild' ? 1.25 : st === 'feathered' ? 1.12 : 0.95);
           const wd = w0 * (1 - 0.3 * t) * (t > 0.8 ? Math.sqrt(Math.max(0, 1 - ((t - 0.8) / 0.2) ** 2)) : 1);
           if (ly < 0 && t < 1 && Math.abs(lx) < wd) loose = true;
         }
         if (st === 'mohawk' && Math.abs(lx) < 2.8 - Math.max(0, dist - hr) * 0.3 && ly > -hr * 0.4 && dist <= hr + 3.8) loose = true;
         if (st === 'topknot' && Math.hypot(lx, ly - hr - 1.4) < 2.4) loose = true;
-        if (hatBand(lx, ly) || hatCrown(lx, ly)) { loose = true; col = look.hat; }
+        if (look.bandana && (Math.hypot(lx, ly - 0.3) < 1.45 || (Math.abs(Math.abs(lx) - 0.95) < 0.6 && ly < -0.4 && ly > -5.2))) { loose = true; col = look.bandana; }
+        if (crest(lx, ly, dist)) { loose = true; col = look.maskC2; }
+        if (hatBand(lx, ly) || hatCrown(lx, ly)) { loose = true; col = hatCol(lx, ly); }
       }
     }
     if (own && col) sc.repaint(x, y, col, dt);
     else if (loose) {
       const c2 = col || hc;
       let t;
-      if (c2 === look.hat) t = hatBand(lx, ly) ? 1 : (lx < 0 ? 4 : 3);
+      if (c2 === look.hat || c2 === look.hatBand) t = hatBand(lx, ly) ? 1 : (lx < 0 ? 4 : 3);
+      else if (c2 === look.bandana || (look.mask === 'dragon' && c2 === look.maskC2)) t = lx < 0 ? 4 : 3;
       else {
         // hair hanging over the neck / shoulders keeps their lighting; elsewhere shade by height
         t = 3 + (ly > hr * 0.5 ? 1 : 0) - (ly < -hr - 2 ? 1 : 0) - (Math.abs(lx) > hr * 0.85 ? 1 : 0) + (lx < -hr * 0.3 && ly > -hr ? 1 : 0);
         if (Math.floor(lx * 1.5 + (hsh(0, y) % 2) * 0.5) % 3 === 0) t--;
+        if (st === 'curly' && hsh(x >> 1, y >> 1) % 3 === 0) t--;
+        if (st === 'feathered' && Math.floor(lx * 0.9 - ly * 1.4) % 3 === 0) t++;
         if (st === 'mohawk' && dist > hr + 2.2) t++;
       }
       t = clamp(t, 0, 5);
@@ -2609,8 +2867,18 @@ function paintHeadFB(sc, look, C, HX, HY, hrPx, front, opt = {}) {
   if (look.paint) lineF([fo - 3.5, -0.4], [fo + 3.5, 0.6], 0.42, '#e8e8e8');
   if (look.mustache) {
     lineF([fo - 2.4, -1.75], [fo + 2.4, -1.75], 0.62, look.mustache);
-    dotF(fo - 2.5, -2.8, look.mustache, 0.55); dotF(fo + 2.5, -2.8, look.mustache, 0.55);
+    if (look.mustacheStyle === 'horseshoe') [-1, 1].forEach((sd) => lineF([fo + sd * 2.5, -1.9], [fo + sd * 2.6, -4.7], 0.58, look.mustache));
+    else { dotF(fo - 2.5, -2.8, look.mustache, 0.55); dotF(fo + 2.5, -2.8, look.mustache, 0.55); }
   }
+  if (look.goatee) lineF([fo - 1.7, -1.8], [fo + 1.7, -1.8], 0.45, look.goatee);
+  if (look.shades && !opt.ko) {
+    const c1 = look.shadesC, c2 = look.shadesC2 || '#ffffff';
+    if (look.shades === 'star') [-2.3, 2.3].forEach((ex) => starAt(sc, atF(fo + ex, 0.75), 1.6 * K, c1));
+    else { lineF([fo - 3.7, 0.85], [fo + 3.7, 0.85], 0.86, c1); [-1, 1].forEach((sd) => lineF([fo + sd * 3.7, 0.95], [sd * (hr + 0.1), 1.0], 0.3, c2)); }
+    [-1.6, 2.9].forEach((ex) => dotF(fo + ex, 1.2, c2, 0.3));
+  }
+  // long hair hanging down over the face: the eyes glint between the strands
+  if (look.hairFace && !look.mask) [-3.9, -3.2, 3.2, 3.9].forEach((ox, k) => lineF([fo + ox * 0.85, hr * 0.62], [fo + ox * 1.0, -hr - 1.6], 0.46, k % 2 ? shade(hc, 0.8) : hc));
 }
 
 // =====================================================================
@@ -2774,7 +3042,121 @@ const MOVES = {
     d: [[0, 'lieUp', 28, 0, 1], [1.15, 'lieUp', 28, 0, 1]],
     hits: [[1.15, 'finisher', 1]],
   },
+  // ---- '89 expansion roster
+  // stagger moves (dEnd 'stagger') leave him on his feet, seeing stars: a chain wrestler
+  // can go straight into the next hold
+  kneeLift: {
+    name: 'JUMPING KNEE LIFT', dmg: 8, mom: 9, dur: 0.7, kind: 'heavy', noThrow: true, dEnd: 'stagger',
+    a: [[0, 'lock', 0, 0], [0.12, 'idle0', -2, 0], [0.26, 'kick0', 2, 6], [0.5, 'idle0', 0, 0]],
+    d: [[0, 'hurt', 20, 0, 1], [0.26, 'hurt', 22, 4, 1], [0.4, 'hurt2', 28, 0, 1]],
+    hits: [[0.26, 'heavy', 1]],
+  },
+  eyePoke: {
+    name: 'EYE POKE', dmg: 5, mom: 11, dur: 0.7, kind: 'heavy', noThrow: true, dEnd: 'stagger', dirty: true,
+    a: [[0, 'lock', 0, 0], [0.15, 'idle0', -1, 0], [0.28, 'poke', 3, 0], [0.5, 'taunt', 0, 0]],
+    d: [[0, 'hurt', 20, 0, 1], [0.28, 'hurt', 22, 0, 1], [0.4, 'dazed', 24, 0, 1]],
+    hits: [[0.28, 'heavy', 1]],
+  },
+  atomicDrop: {
+    name: 'INVERTED ATOMIC DROP', dmg: 8, mom: 10, dur: 0.95, kind: 'heavy', noThrow: true, dEnd: 'stagger',
+    a: [[0, 'grab', 0, 0], [0.18, 'liftChest', 2, 0], [0.42, 'kick0', 2, 0], [0.7, 'idle0', 0, 0]],
+    d: [[0, 'hurt', 20, 0, 1], [0.18, 'sitAir', 14, 22, 1], [0.42, 'sitAir', 14, 6, 1], [0.52, 'hurt2', 20, 0, 1]],
+    hits: [[0.42, 'heavy', 1]],
+  },
+  gutKick: {
+    name: 'KICK TO THE GUT', dmg: 6, mom: 8, dur: 0.55, kind: 'heavy', noThrow: true, dEnd: 'stagger',
+    a: [[0, 'lock', 0, 0], [0.1, 'kick0', -2, 0], [0.2, 'kick1', 0, 0], [0.42, 'idle0', 0, 0]],
+    d: [[0, 'hurt', 20, 0, 1], [0.2, 'hurt', 24, 0, 1], [0.35, 'hurt', 26, 0, 1]],
+    hits: [[0.2, 'heavy', 1]],
+  },
+  legSweep: {
+    name: 'RUSSIAN LEG SWEEP', dmg: 11, mom: 12, dur: 0.95, kind: 'slam', adown: 0.35,
+    a: [[0, 'grab', 0, 0], [0.15, 'grab', 10, 0], [0.32, 'fallBack', 12, 0], [0.5, 'lieUp', 8, 0]],
+    d: [[0, 'hurt', 20, 0, 1], [0.15, 'hurt2', 18, 0, -1], [0.32, 'tumble1', 16, 14, -1], [0.5, 'lieUp', 10, 0, -1]],
+    hits: [[0.5, 'slam', 1]],
+  },
+  spinebuster: {
+    name: 'SPINEBUSTER', dmg: 13, mom: 14, dur: 1.0, kind: 'slam', heavy: true,
+    a: [[0, 'grab', 0, 0], [0.14, 'liftChest', 2, 0], [0.36, 'liftChest', 4, 0], [0.48, 'slamDown', 10, 0], [0.62, 'kneel', 12, 0], [0.9, 'kneelUp', 12, 0]],
+    d: [[0, 'run1', 20, 0, 1], [0.14, 'tumble1', 14, 26, 1], [0.36, 'tumble2', 16, 30, 1], [0.48, 'lieUp', 24, 0, 1]],
+    hits: [[0.48, 'slam', 1]],
+  },
+  piledriver: {
+    name: 'PILEDRIVER', dmg: 15, mom: 16, dur: 1.5, kind: 'slam', heavy: true,
+    a: [[0, 'grab', 0, 0], [0.28, 'liftChest', 0, 0], [0.55, 'liftHigh', 2, 0], [0.8, 'liftChest', 4, 0], [1.0, 'sit', 4, 0], [1.35, 'kneelUp', 4, 0]],
+    d: [[0, 'hurt', 20, 0, 1], [0.28, 'inv', 10, 12, 1], [0.55, 'inv', 8, 26, 1], [0.8, 'inv', 8, 16, 1], [1.0, 'inv', 8, 2, 1], [1.15, 'tumble3', 14, 4, 1], [1.3, 'lieUp', 22, 0, 1]],
+    hits: [[1.0, 'slam', 1]],
+  },
+  shinbreaker: {
+    name: 'SHIN BREAKER', dmg: 12, mom: 13, dur: 1.1, kind: 'slam', heavy: true,
+    a: [[0, 'grab', 0, 0], [0.2, 'liftChest', 2, 0], [0.45, 'kneel', 4, 0], [0.8, 'kneelUp', 4, 0]],
+    d: [[0, 'hurt', 20, 0, 1], [0.2, 'sitAir', 14, 24, 1], [0.45, 'sitAir', 12, 8, 1], [0.6, 'sit', 18, 0, 1], [0.8, 'lieUp', 22, 0, 1]],
+    hits: [[0.45, 'slam', 1]],
+  },
+  sitdownSplash: {
+    name: 'GIANT SIT-DOWN SPLASH', dmg: 16, mom: 16, dur: 1.5, kind: 'slam', heavy: true,
+    a: [[0, 'grab', 0, 0], [0.15, 'lariat', 4, 0], [0.45, 'idle0', 8, 0], [0.62, 'sitSplash', 16, 16], [0.78, 'sitSplash', 24, 24], [0.92, 'sitSplash', 28, 3], [1.25, 'sitSplash', 28, 2], [1.4, 'kneelUp', 26, 0]],
+    d: [[0, 'hurt', 20, 0, 1], [0.15, 'fallen', 26, 10, 1], [0.3, 'lieUp', 32, 0, 1]],
+    hits: [[0.92, 'slam', 1]],
+  },
+  armdrag: {
+    name: 'ARM DRAG', dmg: 8, mom: 11, dur: 0.85, kind: 'slam',
+    a: [[0, 'grab', 0, 0], [0.1, 'hiptoss', 2, 0], [0.3, 'sit', 0, 0], [0.55, 'kneelUp', 0, 0]],
+    d: [[0, 'hurt', 20, 0, 1], [0.12, 'tumble7', 14, 14, 1], [0.22, 'tumble6', 6, 24, 1], [0.32, 'tumble5', -4, 22, 1], [0.42, 'tumble4', -12, 10, 1], [0.5, 'lieUp', -18, 0, 1]],
+    hits: [[0.5, 'slam', 1]],
+  },
+  tornadoDDT: {
+    name: 'TORNADO DDT', dmg: 13, mom: 15, dur: 1.15, kind: 'slam', heavy: true, adown: 0.35,
+    a: [[0, 'lock', 0, 0], [0.12, 'climb1', 2, 10], [0.28, 'tumble6', 4, 26], [0.42, 'tumble4', 6, 22], [0.56, 'tumble2', 6, 10], [0.66, 'fallBack', 4, 4], [0.75, 'lieUp', 0, 0]],
+    d: [[0, 'hurt', 20, 0, 1], [0.28, 'hurt2', 18, 0, 1], [0.56, 'tumble7', 16, 8, 1], [0.68, 'tumble6', 16, 2, 1], [0.8, 'lieDown', 18, 0, 1]],
+    hits: [[0.68, 'slam', 1]],
+  },
+  // running signatures that turn into a short script on contact
+  bulldog: {
+    name: 'RUNNING BULLDOG', dmg: 11, mom: 13, dur: 0.9, kind: 'slam', adown: 0.4,
+    a: [[0, 'run1', 0, 0], [0.1, 'tumble1', 6, 14], [0.24, 'fallFwd', 12, 6], [0.36, 'lieDown', 14, 0]],
+    d: [[0, 'hurt', 16, 0, -1], [0.1, 'hurt', 18, 0, -1], [0.24, 'fallFwd', 20, 6, -1], [0.36, 'lieDown', 22, 0, -1]],
+    hits: [[0.36, 'slam', 1]],
+  },
+  thesz: {
+    name: 'THESZ PRESS', dmg: 13, mom: 14, dur: 1.45, kind: 'slam',
+    a: [[0, 'crossbody', 4, 18], [0.16, 'crossbody', 12, 12], [0.26, 'gpunch0', 22, 5], [0.42, 'gpunch1', 22, 5], [0.56, 'gpunch0', 22, 5], [0.7, 'gpunch1', 22, 5], [0.84, 'gpunch0', 22, 5], [0.98, 'gpunch1', 22, 5], [1.2, 'kneelUp', 18, 0]],
+    d: [[0, 'hurt', 18, 0, 1], [0.16, 'fallen', 26, 8, 1], [0.26, 'lieUp', 30, 0, 1]],
+    hits: [[0.26, 'slam', 0.4], [0.42, 'heavy', 0.15], [0.7, 'heavy', 0.15], [0.98, 'heavy', 0.3]],
+  },
+  // ---- expansion finishers
+  figure4: {
+    name: 'FIGURE-FOUR LEGLOCK', dmg: 26, mom: 0, dur: 3.5, kind: 'finisher', fin: true, ground: true, sub: [0.85, 3.25],
+    a: [[0, 'grab', 0, 0], [0.3, 'grab', 4, 0], [0.5, 'kneel', 6, 0], [0.72, 'fig4', -2, 0], [3.25, 'fig4', -2, 0], [3.4, 'kneelUp', 4, 0]],
+    d: [[0, 'lieUp', 26, 0, 1], [3.4, 'lieUp', 26, 0, 1]],
+    hits: [[0.72, 'finisher', 0.2], [1.3, 'sub', 0.2], [1.9, 'sub', 0.2], [2.5, 'sub', 0.2], [3.1, 'sub', 0.2]],
+  },
+  giantChoke: {
+    name: 'TWO-HANDED CHOKESLAM', dmg: 30, mom: 0, dur: 1.6, kind: 'finisher', fin: true, endPin: 'cover',
+    a: [[0, 'lock', 0, 0], [0.2, 'choke2', 4, 0], [0.95, 'choke2', 4, 0], [1.08, 'slamDown', 6, 0], [1.4, 'idle0', 6, 0]],
+    d: [[0, 'hurt', 20, 0, 1], [0.2, 'choked', 16, 6, 1], [0.6, 'choked', 14, 36, 1], [0.95, 'choked', 14, 40, 1], [1.02, 'tumble1', 18, 18, 1], [1.08, 'lieUp', 24, 0, 1]],
+    hits: [[1.08, 'finisher', 1]], hold: [0.6, 0.95],
+  },
+  coldSnap: {
+    name: 'COLD SNAP STUNNER', dmg: 26, mom: 0, dur: 1.15, kind: 'finisher', fin: true, endPin: 'cover',
+    a: [[0, 'lock', 0, 0], [0.06, 'kick1', -2, 0], [0.22, 'grab', 2, 0], [0.4, 'sit', 4, 0], [0.7, 'sit', 4, 0], [0.85, 'kneelUp', 4, 0], [1.05, 'idle0', 4, 0]],
+    d: [[0, 'hurt', 20, 0, 1], [0.06, 'hurt', 22, 0, 1], [0.22, 'hurt', 16, 0, 1], [0.4, 'tumble0', 16, 10, 1], [0.5, 'tumble1', 22, 16, 1], [0.62, 'fallen', 28, 4, 1], [0.72, 'lieUp', 32, 0, 1]],
+    hits: [[0.4, 'finisher', 1]],
+  },
+  // the second half of the Big Boot finisher (no extra FINISHER! banner: it's one move)
+  thunderDrop: {
+    name: 'THUNDER LEG DROP', dmg: 19, mom: 0, dur: 1.25, kind: 'finisher', chainFin: true, ground: true, endPin: 'cover',
+    a: [[0, 'taunt', 0, 0], [0.3, 'perch', 2, 0], [0.46, 'sitAir', 10, 36], [0.66, 'sitAir', 18, 46], [0.82, 'sitAir', 22, 14], [0.88, 'sitAir', 22, 3], [1.15, 'sit', 22, 0]],
+    d: [[0, 'lieUp', 30, 0, 1], [0.88, 'lieUp', 30, 0, 1]],
+    hits: [[0.88, 'finisher', 1]],
+  },
 };
+MOVES.marksman = { ...MOVES.sharpshooter, name: 'MARKSMAN SHARPSHOOTER' };
+MOVES.mortTomb = { ...MOVES.tombstone, name: 'TOMBSTONE PILEDRIVER', dmg: 29 };
+// finishers that are not a script of their own (a dive / springboard turned into a finisher)
+const FIN_NAMES = { elbowDrop: 'DIVING ELBOW DROP', springCross: 'SPRINGBOARD CROSSBODY' };
+const finName = (d) => (d.finType === 'running' ? RUNS[d.fin].name : MOVES[d.fin] ? MOVES[d.fin].name : FIN_NAMES[d.fin]);
+const FIN_HOW = { ground: 'C ON A DOWNED FOE', running: 'RUN + ATTACK', grapple: 'C IN A LOCK-UP', dive: 'C ON A DOWNED FOE - HE GOES UP TOP', spring: 'RUN + C AT THE ROPES' };
 
 // Running signature strikes (and running finishers)
 const RUNS = {
@@ -2789,6 +3171,16 @@ const RUNS = {
   dropkick: { name: 'FLYING DROPKICK', pose: 'dropkick', dmg: 9, reach: 36, dur: 0.6, act: [0.1, 0.42], jump: 20, air: true },
   doomsday: { name: 'DOOMSDAY CLOTHESLINE', pose: 'lariat', dmg: 28, reach: 38, dur: 0.6, act: [0.06, 0.36], jump: 0, fin: true },
   bullrope: { name: 'BULLROPE LARIAT', pose: 'lariat', dmg: 28, reach: 38, dur: 0.6, act: [0.06, 0.36], jump: 0, fin: true },
+  // expansion roster
+  axebomber: { name: 'AXE BOMBER LARIAT', pose: 'lariat', dmg: 12, reach: 36, dur: 0.5, act: [0.06, 0.32], jump: 0 },
+  thunderBoot: { name: 'BIG BOOT + THUNDER DROP', pose: 'boot', dmg: 12, reach: 40, dur: 0.5, act: [0.08, 0.3], jump: 0, fin: true, chain: 'thunderDrop' },
+  flyElbow: { name: 'FLYING ELBOW SMASH', pose: 'elbowSmash', dmg: 11, reach: 36, dur: 0.55, act: [0.1, 0.36], jump: 16 },
+  runchop: { name: 'FLYING KNIFE-EDGE CHOP', pose: 'chop1', dmg: 11, reach: 36, dur: 0.5, act: [0.08, 0.32], jump: 6, stun: true },
+  giantBoot: { name: 'GIANT BIG BOOT', pose: 'boot', dmg: 14, reach: 44, dur: 0.6, act: [0.1, 0.36], jump: 0 },
+  bulldog: { name: 'RUNNING BULLDOG', pose: 'run1', dmg: 0, reach: 30, dur: 0.45, act: [0.08, 0.32], jump: 4, script: 'bulldog' },
+  thesz: { name: 'THESZ PRESS', pose: 'crossbody', dmg: 0, reach: 34, dur: 0.55, act: [0.1, 0.4], jump: 20, air: true, script: 'thesz' },
+  flyLariat: { name: 'FLYING CLOTHESLINE', pose: 'lariat', dmg: 12, reach: 38, dur: 0.55, act: [0.1, 0.36], jump: 14 },
+  dragonKick: { name: 'ROPE-SWING DRAGON KICK', pose: 'swingKick', dmg: 11, reach: 38, dur: 0.6, act: [0.12, 0.4], jump: 18, air: true },
 };
 
 // AI personality: aggro (how often it attacks), strike/kick/grapple/run weights,
@@ -2874,20 +3266,116 @@ const ROSTER = [
     taunts: ['THE EMPEROR DOES NOT BOW.', 'I AM A MOUNTAIN. YOU ARE A PEBBLE.'],
     ending: ['THE EARTH SHAKES AS THE EMPEROR', 'CLAIMS HIS THRONE.', 'TOKYO HOLDS A FESTIVAL IN HIS', 'HONOR. NOBODY DARES TO CHALLENGE', 'THE MOUNTAIN FOR A DECADE.'],
   },
+  // ---- The Mohawk Kid: the punk rookie who opens every tour, now on the roster
+  {
+    id: 'kid', name: 'THE MOHAWK KID', short: 'MOHAWK KID', from: 'LAS VEGAS', region: 'NEVADA, USA', style: 'PUNK ROCK UNDERDOG',
+    align: 'heel', stats: { spd: 8, pow: 4, tec: 5 }, hp: 108, ht: "5'10\"", wt: '187 LBS', tier: 1, perk: 'underdog',
+    perkText: 'UNDERDOG: +50% MOMENTUM WHEN BEHIND', run: 'dropkick', counter: 'hiptoss', light: 'ddt', heavy: 'snapsuplex', fin: 'punkddt', finType: 'grapple',
+    rival: 'rex', lat: 36.17, lon: -115.14, venue: 'LAS VEGAS NEON PAVILION', tauntMul: 1.3,
+    look: { h: 0.9, w: 0.86, skin: '#f0c098', hair: { style: 'mohawk', c: '#40f040' }, trunks: '#f020a0', boots: '#141414', knee: '#141414', wrist: '#f020a0' },
+    ai: { aggro: 0.75, strike: 0.7, kick: 0.5, grapple: 0.35, run: 0.4, dive: 0.1, weapon: 0.15, pinAt: 0.6, out: 0.05, taunt: 0.25 },
+    taunts: ["OI! I'LL MESS YOU UP, OLD-TIMER!", 'PUNK ROCK NEVER DIES!'],
+    ending: ['NOBODY GAVE THE KID A CHANCE.', 'NOW THE WORLD TITLE HANGS FROM', 'A SAFETY PIN ON HIS JACKET.', 'LAS VEGAS THROWS A ROOFTOP GIG', 'THAT RATTLES THE WHOLE STRIP.'],
+  },
+  // ---- the class of '89: eight legends of the golden era, reimagined
+  {
+    id: 'vance', name: '"THUNDER" VANCE STERLING', short: 'STERLING', from: 'SANTA MONICA', region: 'CALIFORNIA, USA', style: 'ALL-AMERICAN POWERHOUSE',
+    align: 'face', stats: { spd: 5, pow: 9, tec: 5 }, hp: 152, ht: "6'7\"", wt: '304 LBS', tier: 5, perk: 'surge',
+    perkText: 'COMEBACK SURGE BELOW 25% HP', run: 'axebomber', counter: 'powerslam', light: 'bodyslam', heavy: 'vsuplex', fin: 'thunderBoot', finType: 'running',
+    rival: 'goliath', lat: 34.02, lon: -118.49, venue: 'SUNSET COAST COLISEUM', tauntMul: 1.2,
+    look: { h: 1.06, w: 1.22, skin: '#d88a54', hair: { style: 'short', c: '#f4d860' }, bandana: '#d82020', bandanaC2: '#f8e040', mustache: '#f4d860', mustacheStyle: 'horseshoe', trunks: '#f8cc18', boots: '#f8cc18', bootH: 0.74, knee: '#d82020', wrist: '#d82020' },
+    gear: { shirt: '#d82020', shirtStyle: 'tank', tatter: true },
+    ai: { aggro: 0.72, strike: 0.6, kick: 0.35, grapple: 0.55, run: 0.35, dive: 0.0, weapon: 0.05, pinAt: 0.5, out: 0.1, taunt: 0.3 },
+    taunts: ['NO TANK TOP CAN HOLD ALL THIS THUNDER, DUDE!', 'FIRST THE BIG BOOT... THEN THE SKY FALLS ON YOU!'],
+    ending: ['THE SURF ROARS AND THE SKY CRACKS', 'AS STERLING HOISTS THE GOLD!', 'TWO MILLION FANS FLOOD THE PIER', 'IN RED AND YELLOW. THE THUNDER', 'ROLLS ON FROM COAST TO COAST!'],
+  },
+  {
+    id: 'rocco', name: '"MANIAC" ROCCO SAVAGE', short: 'ROCCO', from: 'DETROIT', region: 'MICHIGAN, USA', style: 'TOP-ROPE MANIAC',
+    align: 'face', stats: { spd: 8, pow: 6, tec: 7 }, hp: 126, ht: "6'2\"", wt: '237 LBS', tier: 3, perk: 'toprope',
+    perkText: 'TOP-ROPE SPECIALIST + BIG TAUNT POWER', run: 'flyElbow', counter: 'backdrop', light: 'kneeLift', heavy: 'piledriver', fin: 'elbowDrop', finType: 'dive',
+    rival: 'flamont', lat: 42.33, lon: -83.05, venue: 'MOTOR CITY COLISEUM', tauntMul: 2.6, diveDmg: 1.35,
+    look: { h: 1.0, w: 1.06, skin: '#d8a078', hair: { style: 'wild', c: '#5a3418' }, beard: '#5a3418', trunks: '#f048a8', starTrunks: true, boots: '#a8f030', bootH: 0.76, knee: '#f048a8', wrist: '#a8f030' },
+    gear: { hat: '#f048a8', hatBand: '#f8f040', shades: 'star', shadesC: '#a8f030', coat: '#f8e030', coatLen: 0, coatTrim: '#f048a8', coatTex: 'fringe' },
+    ai: { aggro: 0.75, strike: 0.5, kick: 0.5, grapple: 0.45, run: 0.45, dive: 0.7, weapon: 0.05, pinAt: 0.55, out: 0.15, taunt: 0.6 },
+    taunts: ['THE CRAZIER THE DIVE, THE LOUDER THE CROWD!', 'NEON, MADNESS AND A TOP-ROPE ELBOW, YEAH!'],
+    ending: ['FROM THE TOP ROPE TO THE TOP', 'OF THE WORLD! ROCCO CELEBRATES', 'IN A NEON CADILLAC CONVERTIBLE', 'DOWN WOODWARD AVENUE AS THE', 'MOTOR CITY GOES MANIAC!'],
+  },
+  {
+    id: 'flamont', name: '"GOLDEN BOY" RICO FLAMONT', short: 'FLAMONT', from: 'CHARLOTTE', region: 'NORTH CAROLINA, USA', style: 'DIRTY TECHNICIAN',
+    align: 'heel', stats: { spd: 6, pow: 5, tec: 9 }, hp: 132, ht: "6'1\"", wt: '243 LBS', tier: 4, perk: 'counter',
+    perkText: 'COUNTER MASTER + CLUTCH KICK-OUTS', run: 'runchop', counter: 'backdrop', light: 'eyePoke', heavy: 'shinbreaker', fin: 'figure4', finType: 'ground',
+    rival: 'rocco', lat: 35.23, lon: -80.84, venue: 'QUEEN CITY COLISEUM', tauntMul: 1.5, kickout: 0.14, combo: ['jab', 'knife', 'knife'],
+    look: { h: 1.0, w: 1.02, skin: '#ecb898', hair: { style: 'feathered', c: '#f4ecd2' }, trunks: '#1838c8', boots: '#f4f4f4', bootH: 0.72 },
+    gear: { coat: '#c8b8f0', coatLen: 0.92, coatTrim: '#ffffff', coatTex: 'sequin' },
+    ai: { aggro: 0.62, strike: 0.6, kick: 0.3, grapple: 0.6, run: 0.25, dive: 0.05, weapon: 0.2, pinAt: 0.5, out: 0.2, taunt: 0.45 },
+    taunts: ['STRUT, CHOP, FIGURE-FOUR... IN THAT ORDER!', 'DIAMONDS, LIMOUSINES AND A FIGURE-FOUR!'],
+    ending: ['THE GOLDEN BOY STRUTS OUT WITH', 'THE BELT AND A ROBE MADE OF', 'TEN THOUSAND SEQUINS. HE FLIES', 'HOME IN A PRIVATE JET, SHOWING', 'OFF THE GOLD ALL THE WAY.'],
+  },
+  {
+    id: 'goliath', name: 'GOLIATH', short: 'GOLIATH', from: 'THE FRENCH ALPS', region: 'FRANCE', style: 'TOWERING GIANT',
+    align: 'heel', stats: { spd: 2, pow: 10, tec: 3 }, hp: 200, ht: "7'4\"", wt: '520 LBS', tier: 8, perk: 'giant',
+    perkText: 'SUPER HEAVYWEIGHT: NO WHIPS OR SLAMS OVER 50%', run: 'giantBoot', counter: 'powerslam', light: 'headbutt', heavy: 'sitdownSplash', fin: 'giantChoke', finType: 'grapple',
+    rival: 'vance', lat: 45.19, lon: 5.72, venue: 'ALPINE ICE PALACE', reach: 1.15,
+    look: { h: 1.2, w: 1.52, belly: 0.7, skin: '#c8946a', hair: { style: 'curly', c: '#24180f' }, singlet: '#141418', strap: 1, trunks: '#141418', boots: '#141418', bootH: 0.5 },
+    ai: { aggro: 0.55, strike: 0.55, kick: 0.2, grapple: 0.6, run: 0.15, dive: 0.0, weapon: 0.05, pinAt: 0.55, out: 0.1, taunt: 0.1 },
+    taunts: ['I DO NOT NEED TO RUN. YOU CANNOT HIDE.', 'THE MOUNTAIN COMES TO YOU, LITTLE MAN.'],
+    ending: ['THE GIANT RAISES THE GOLD HIGHER', 'THAN ANY CHAMPION EVER COULD.', 'HE DRINKS A VICTORY TOAST FROM', 'A BUCKET, THEN WALKS HOME OVER', 'THE ALPS. NOBODY STOPS HIM.'],
+  },
+  {
+    id: 'hartwell', name: '"THE MARKSMAN" DEX HARTWELL', short: 'HARTWELL', from: 'WINNIPEG', region: 'MANITOBA, CANADA', style: 'PRECISION GRAPPLER',
+    align: 'face', stats: { spd: 7, pow: 5, tec: 10 }, hp: 130, ht: "6'0\"", wt: '235 LBS', tier: 3, perk: 'counter',
+    perkText: 'COUNTER MASTER + CHAIN GRAPPLES', run: 'bulldog', counter: 'backdrop', light: 'atomicDrop', heavy: 'legSweep', fin: 'marksman', finType: 'ground',
+    rival: 'dallas', lat: 49.9, lon: -97.14, venue: 'PRAIRIE GARDENS', chain: 3,
+    look: { h: 1.0, w: 1.02, skin: '#e6b08c', hair: { style: 'slick', c: '#141018' }, singlet: '#f050a8', singletC2: '#141418', strap: 2, emblem: '#f0f0f0', trunks: '#f050a8', boots: '#f050a8', bootH: 0.74, knee: '#141418' },
+    gear: { shades: 'wrap', shadesC: '#f070b8', shadesC2: '#e0e4f0' },
+    ai: { aggro: 0.6, strike: 0.45, kick: 0.4, grapple: 0.7, run: 0.25, dive: 0.1, weapon: 0.0, pinAt: 0.55, out: 0.05, taunt: 0.1 },
+    taunts: ['EVERY HOLD IS PLANNED. EVERY CHAIN ENDS ON TARGET.', 'ONE HOLD LEADS TO THE NEXT. YOU WON\'T SEE IT COMING.'],
+    ending: ['PRECISION. DISCIPLINE. GOLD.', 'THE MARKSMAN HANDS HIS PINK', 'SHADES TO A KID IN THE FRONT', 'ROW, THEN DEFENDS THE TITLE A', 'RECORD-SETTING 61 TIMES.'],
+  },
+  {
+    id: 'dallas', name: '"ICE COLD" JAKE DALLAS', short: 'DALLAS', from: 'FORT WORTH', region: 'TEXAS, USA', style: 'RELENTLESS BRAWLER',
+    align: 'face', stats: { spd: 7, pow: 8, tec: 6 }, hp: 140, ht: "6'2\"", wt: '252 LBS', tier: 5, perk: 'relentless',
+    perkText: 'RAPID COMBOS, FAST RECOVERY, HARD WHIPS', run: 'thesz', counter: 'spinebuster', light: 'gutKick', heavy: 'spinebuster', fin: 'coldSnap', finType: 'grapple',
+    rival: 'hartwell', lat: 32.75, lon: -97.33, venue: 'LONE STAR DOME', strikeSpd: 0.74, whipSpd: 420, getUp: 0.68,
+    look: { h: 1.02, w: 1.12, skin: '#e2a884', hair: { style: 'bald', c: '#000' }, goatee: '#4a2c18', trunks: '#141418', knee: '#2a2a30', boots: '#141418', bootH: 0.8 },
+    gear: { vest: '#18181c' },
+    ai: { aggro: 0.88, strike: 0.75, kick: 0.6, grapple: 0.45, run: 0.4, dive: 0.0, weapon: 0.4, pinAt: 0.5, out: 0.3, taunt: 0.2 },
+    taunts: ["DON'T TREAD ON ME... OR I'LL TREAD ON YOU!", 'TALK ALL YOU WANT. I CAME HERE TO FIGHT.'],
+    ending: ['THE ICE-COLD TEXAN DRIVES THE', 'BELT BACK TO FORT WORTH IN A', 'MONSTER TRUCK, CRUSHING A', 'LINE OF LIMOUSINES ON THE WAY.', 'NOBODY TELLS HIM WHAT TO DO.'],
+  },
+  {
+    id: 'mortician', name: 'THE MORTICIAN', short: 'MORTICIAN', from: 'RAVEN HOLLOW', region: 'LOUISIANA, USA', style: 'SUPERNATURAL STALKER',
+    align: 'heel', stats: { spd: 4, pow: 9, tec: 6 }, hp: 160, ht: "6'10\"", wt: '328 LBS', tier: 7, perk: 'deadman',
+    perkText: 'DEADMAN SIT-UP AFTER A FINISHER (ONCE)', run: 'flyLariat', counter: 'powerslam', light: 'ddt', heavy: 'chokeslam', fin: 'mortTomb', finType: 'grapple',
+    rival: 'dread', lat: 30.2, lon: -90.6, venue: 'BAYOU CATHEDRAL', reach: 1.12, combo: ['jab', 'jab2', 'upper'], oldSchool: true,
+    look: { h: 1.12, w: 1.14, skin: '#b8aaa4', hair: { style: 'long', c: '#141016' }, hairFace: true, shirt: '#1c1c24', shirtStyle: 'tank', tights: '#1c1c24', trunks: '#141418', boots: '#101014', bootH: 0.6, gloves: '#6a2a8a' },
+    gear: { hat: '#141418', hatStyle: 'wide', hatBand: '#6a2a8a', coat: '#18181e', coatLen: 0.62, coatTrim: '#2c2c36', tie: '#6a2a8a' },
+    ai: { aggro: 0.55, strike: 0.6, kick: 0.3, grapple: 0.55, run: 0.15, dive: 0.35, weapon: 0.15, pinAt: 0.55, out: 0.15, taunt: 0.15 },
+    taunts: ['THE BELL TOLLS... AND IT TOLLS FOR YOU.', 'THE HEARSE IS ALREADY PARKED OUTSIDE.'],
+    ending: ['THE LIGHTS TURN PURPLE. A BELL', 'TOLLS. WHEN THE SMOKE CLEARS', 'THE MORTICIAN STANDS ALONE WITH', 'THE GOLD. EVERY CHALLENGER GETS', 'A SMALL PINE BOX AND A ROSE.'],
+  },
+  {
+    id: 'dragon', name: 'EL DRAGON', short: 'EL DRAGON', from: 'TIJUANA', region: 'BAJA CALIFORNIA, MEXICO', style: 'PURE HIGH-FLYER',
+    align: 'face', stats: { spd: 10, pow: 3, tec: 8 }, hp: 104, ht: "5'8\"", wt: '175 LBS', tier: 2, perk: 'toprope',
+    perkText: 'TOP-ROPE SPECIALIST + LONGEST DIVES', run: 'dragonKick', counter: 'armdrag', light: 'armdrag', heavy: 'tornadoDDT', fin: 'springCross', finType: 'spring',
+    rival: 'flamont', lat: 32.51, lon: -117.04, venue: 'AUDITORIO DEL DRAGON', diveRange: 1.3, climbSpd: 1.25,
+    look: { h: 0.92, w: 0.84, skin: '#c89064', mask: 'dragon', maskC: '#18a050', maskC2: '#f0c828', trunks: '#18a050', sash: '#f0c828', boots: '#18a050', bootH: 0.76, knee: '#f0c828', wrist: '#f0f0f0' },
+    ai: { aggro: 0.72, strike: 0.5, kick: 0.65, grapple: 0.4, run: 0.6, dive: 0.75, weapon: 0.0, pinAt: 0.55, out: 0.05, taunt: 0.2 },
+    taunts: ['THE DRAGON FLIES WHERE EAGLES FEAR TO GO!', 'FUEGO Y ORO... FIRE AND GOLD!'],
+    ending: ['EMERALD AND GOLD FIREWORKS LIGHT', 'UP THE BORDER SKY. EL DRAGON', 'WEARS THE TITLE UNDER HIS MASK', 'AND HIS SASH, AND A NEW LEGEND', 'OF LUCHA LIBRE IS BORN.'],
+  },
 ];
-const MOHAWK_KID = {
-  id: 'kid', name: 'MOHAWK KID', short: 'MOHAWK KID', from: 'LAS VEGAS', region: 'NEVADA, USA', style: 'PUNK ROOKIE',
-  align: 'heel', stats: { spd: 8, pow: 3, tec: 4 }, hp: 78, ht: "5'10\"", wt: '187 LBS', tier: 1, perk: 'none',
-  run: 'dropkick', counter: 'hiptoss', light: 'ddt', heavy: 'hiptoss', fin: 'punkddt', finType: 'grapple',
-  lat: 36.17, lon: -115.14, venue: 'LAS VEGAS NEON PAVILION',
-  look: { h: 0.9, w: 0.86, skin: '#f0c098', hair: { style: 'mohawk', c: '#40f040' }, trunks: '#f020a0', boots: '#141414', knee: '#141414', wrist: '#f020a0', heel: true },
-  ai: { aggro: 0.75, strike: 0.7, kick: 0.5, grapple: 0.3, run: 0.4, dive: 0.1, weapon: 0.1, pinAt: 0.6, out: 0.05 },
-  taunts: ["OI! I'LL MESS YOU UP, OLD-TIMER!", 'PUNK ROCK NEVER DIES!'],
-};
 const REF_LOOK = { plain: true, h: 0.98, w: 0.95, skin: '#e0a880', hair: { style: 'short', c: '#8a8a8a' }, shirt: '#f0f0f0', stripes: '#181818', tights: '#1c1c24', trunks: '#1c1c24', boots: '#0c0c0c', bootH: 0.25 };
 const ALL_W = {};
 ROSTER.forEach((r) => (ALL_W[r.id] = r));
-ALL_W.kid = MOHAWK_KID;
+// poses only one wrestler ever strikes: baked into his own sheet and nobody else's
+const SIG_POSES = {
+  elbowDive: ['rocco'], elbowSmash: ['rocco'], fig4: ['flamont'], poke: ['flamont'], choke2: ['goliath'],
+  gpunch0: ['dallas'], gpunch1: ['dallas'], swingKick: ['dragon'], upper: ['mortician'], sitUp: ['mortician'],
+  ropeWalk0: ['mortician'], ropeWalk1: ['mortician'],
+};
+// entrance attire: worn on the way to the ring (and on the select screen), off at the bell
+const GEAR_POSES = ['idle0', 'idle1', 'walk0', 'walk1', 'walk2', 'walk3', 'taunt', 'victory0', 'victory1', 'climb0', 'climb1', 'kneelUp'];
 
 const RIVAL_LINES = {
   mercer: 'YOU WANT TO TALK TECHNIQUE? I WROTE THE BOOK.',
@@ -2898,11 +3386,20 @@ const RIVAL_LINES = {
   rex: "IT'S THUNDER TIME, BROTHER... FOR THE WHOLE WORLD!",
   hank: "BRODY'S BEEN BARKIN' TOO LONG. TIME TO PUT HIM DOWN.",
   kongo: 'THE EMPEROR HAS CRUSHED A THOUSAND CHAMPIONS.',
+  kid: "YOU'RE YESTERDAY'S NEWS, GRANDPA! OI OI OI!",
+  vance: 'NOBODY STANDS IN FRONT OF THE THUNDER AND STAYS STANDING!',
+  rocco: 'THE TOP ROPE IS MY HOUSE... AND YOU\'RE TRESPASSING!',
+  flamont: 'COPY THE STRUT ALL YOU LIKE. NOBODY OUT-SHINES THE GOLDEN BOY.',
+  goliath: 'EVERY GIANT FALLS, THEY SAY. NOT THIS ONE.',
+  hartwell: 'I KNOW EVERY HOLD YOU HAVE. YOU KNOW NONE OF MINE.',
+  dallas: "YOU'RE GONNA GET STUNNED, AND THAT'S A FACT.",
+  mortician: 'I HAVE ALREADY MEASURED YOU... FOR YOUR CASKET.',
+  dragon: 'THE MASK OF THE DRAGON NEVER FALLS!',
 };
 const DEFAULT_SCORES = [
   { n: 'SWA', s: 250000, t: 0, w: 'rex' }, { n: 'BIG', s: 180000, t: 0, w: 'kongo' }, { n: 'ACE', s: 140000, t: 0, w: 'mercer' },
   { n: 'RNG', s: 110000, t: 0, w: 'halcon' }, { n: 'MAX', s: 80000, t: 0, w: 'axe' }, { n: 'JNR', s: 50000, t: 0, w: 'brody' },
-  { n: 'TKO', s: 30000, t: 0, w: 'hank' }, { n: 'KID', s: 10000, t: 0, w: 'dread' },
+  { n: 'TKO', s: 30000, t: 0, w: 'hank' }, { n: 'KID', s: 10000, t: 0, w: 'kid' },
 ];
 const DEFAULT_TIMES = [{ n: 'SWA', s: 220000, t: 900, w: 'rex' }, { n: 'ACE', s: 150000, t: 1080, w: 'mercer' }, { n: 'RNG', s: 120000, t: 1260, w: 'halcon' }];
 
@@ -3138,6 +3635,8 @@ const STRIKES = {
   jab2: { p0: 'punch0', p1: 'punch1', wind: 0.05, act: 0.08, rec: 0.13, reach: 35 * BODY, dmg: 3, mom: 3, kb: 30, stun: 0.3, sfx: 'punch', kind: 'light', id: 'punch' },
   chop: { p0: 'chop0', p1: 'chop1', wind: 0.12, act: 0.08, rec: 0.22, reach: 35 * BODY, dmg: 5, mom: 5, kb: 75, stun: 0.5, sfx: 'chop', kind: 'heavy', id: 'chop' },
   kick: { p0: 'kick0', p1: 'kick1', wind: 0.14, act: 0.1, rec: 0.25, reach: 44 * BODY, dmg: 6, mom: 5, kb: 85, stun: 0.52, sfx: 'kick', kind: 'heavy', id: 'kick', lunge: 40 * BODY },
+  knife: { p0: 'chop0', p1: 'chop1', wind: 0.1, act: 0.08, rec: 0.2, reach: 35 * BODY, dmg: 6, mom: 6, kb: 70, stun: 0.5, sfx: 'chop', kind: 'heavy', id: 'chop' },
+  upper: { p0: 'punch0', p1: 'upper', wind: 0.12, act: 0.08, rec: 0.24, reach: 36 * BODY, dmg: 7, mom: 6, kb: 80, stun: 0.55, sfx: 'heavy', kind: 'heavy', id: 'upper' },
   stomp: { p0: 'kick0', p1: 'stomp', wind: 0.1, act: 0.08, rec: 0.2, reach: 40 * BODY, dmg: 3, mom: 2, kb: 0, stun: 0, sfx: 'thud', kind: 'light', id: 'stomp', ground: true },
   weapon: { p0: 'swingUp', p1: 'swingDown', wind: 0.24, act: 0.1, rec: 0.3, reach: 40 * BODY, dmg: 11, mom: 8, kb: 70, stun: 0.6, sfx: 'chair', kind: 'heavy', id: 'weapon', knock: true },
   whiffgrab: { p0: 'grab', p1: 'grab', wind: 0.05, act: 0.05, rec: 0.22, reach: 0, dmg: 0, id: 'whiff' },
@@ -3166,6 +3665,9 @@ class Wrestler {
     this.walkSpd = (54 + def.stats.spd * 6.5) * 1.3;
     this.runSpd = (170 + def.stats.spd * 11) * 1.3;
     this.movesUsed = new Set(); this.lastFin = false; this.pinnedCount = 0; this.runId = 0;
+    this.gearSpr = SPRITES[def.id + '_gear'] || null; // entrance attire, worn until the bell
+    this.surgeT = 0; this.surgeUsed = false; this.pendingSurge = false; this.deadmanUsed = false;
+    this.chainT = 0; this.chainN = 0; this.chainFin = null; this.autoDive = false;
   }
   get opp() { return this._opp; }
   set opp(o) { this._opp = o; }
@@ -3180,10 +3682,10 @@ class Wrestler {
   setState(s, sub = {}) { this.state = s; this.st = 0; this.sub = sub; }
   controllable() { return this.state === 'IDLE' || this.state === 'WALK'; }
   isDown() { return this.state === 'KNOCKDOWN' || (this.state === 'GETTING_UP' && this.st < 0.25) || this.state === 'PINNED'; }
-  isStanding() { return ['IDLE', 'WALK', 'RUN', 'STRIKE', 'HURT', 'CORNER', 'POWERUP', 'POSE', 'COUNTER_READY'].includes(this.state); }
+  isStanding() { return ['IDLE', 'WALK', 'RUN', 'STRIKE', 'HURT', 'CORNER', 'POWERUP', 'POSE', 'COUNTER_READY', 'TAUNT'].includes(this.state); }
   hittable() {
     if (this.invuln > 0) return false;
-    return ['IDLE', 'WALK', 'RUN', 'STRIKE', 'HURT', 'CORNER', 'WHIPPED', 'TURNBUCKLE_CLIMB', 'COUNTER_READY'].includes(this.state);
+    return ['IDLE', 'WALK', 'RUN', 'STRIKE', 'HURT', 'CORNER', 'WHIPPED', 'TURNBUCKLE_CLIMB', 'COUNTER_READY', 'TAUNT', 'ROPEWALK', 'AUTOCLIMB'].includes(this.state);
   }
   // running (or rebounding off the ropes) straight at someone
   isRunning() { return this.state === 'RUN' || (this.state === 'WHIPPED' && this.sub.back) || this.state === 'RUNATK'; }
@@ -3204,6 +3706,8 @@ class Wrestler {
   momFull() { return this.mom >= 100; }
   addMom(v, moveId) {
     if (this.mom >= 100 || v <= 0) return;
+    if (this.surgeT > 0) v *= 2; // comeback surge
+    if (this.def.perk === 'underdog' && this.opp && this.hp / this.maxHp < this.opp.hp / this.opp.maxHp) v *= 1.5;
     let rep = 0;
     if (moveId) { for (const r of this.recent) if (r === moveId) rep++; this.recent.push(moveId); if (this.recent.length > 6) this.recent.shift(); this.movesUsed.add(moveId); }
     const gain = v / (1 + rep * 0.65);
@@ -3232,6 +3736,8 @@ class Wrestler {
     if (this.invuln > 0) this.invuln -= dt;
     if (this.lockCool > 0) this.lockCool -= dt;
     if (this.thunderT > 0) this.thunderT -= dt;
+    if (this.surgeT > 0) { this.surgeT -= dt; if (Math.random() < dt * 10) FX.burst(this.x + rand(-14, 14), this.z, this.y + rand(10, 70) * HK, 'aura', 1, { col: '#ffe040' }); }
+    if (this.chainT > 0) { this.chainT -= dt; if (this.chainT <= 0) this.chainN = 0; }
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
     if (this.pendingThunder && ['IDLE', 'WALK', 'KNOCKDOWN', 'HURT', 'GETTING_UP', 'CORNER'].includes(this.state) && m.phase === 'MATCH_ACTIVE') {
       this.pendingThunder = false; this.thunderUsed = true;
@@ -3241,6 +3747,30 @@ class Wrestler {
       FX.banner('THUNDER-UP!', { s: 4, col: '#ffe040', dur: 1.8, y: 220, id: 'thunder' });
       FX.doFlash(0.9, '#fff8c0'); SND.play('thunder'); SND.cheer(1, 2.5); shake(8, 0.6);
       m.excite = 1;
+    }
+    // Comeback Surge: he shakes the damage off, then for 8 seconds he barely feels a blow
+    // and the crowd's energy pours into him twice as fast
+    if (this.pendingSurge && ['IDLE', 'WALK', 'KNOCKDOWN', 'HURT', 'GETTING_UP', 'CORNER'].includes(this.state) && m.phase === 'MATCH_ACTIVE') {
+      this.pendingSurge = false; this.surgeUsed = true;
+      this.setState('POWERUP');
+      this.y = this.ground; this.vx = this.vz = 0;
+      this.surgeT = 8 + 1.4;
+      FX.banner('COMEBACK SURGE!', { s: 3, col: '#ffe040', dur: 1.8, y: 220, id: 'thunder' });
+      FX.doFlash(0.6, '#fff0a0'); SND.play('powerup'); SND.cheer(1, 2.5); shake(6, 0.5);
+      m.excite = 1;
+    }
+    // the second half of a two-part finisher (big boot, then the leg drop on the man it floored)
+    if (this.chainFin) {
+      this.chainFin.t -= dt;
+      const o = this.opp;
+      if (this.chainFin.t <= 0 || m.phase !== 'MATCH_ACTIVE') this.chainFin = null;
+      else if (o.state === 'KNOCKDOWN' && this.controllable() && this.inRing() && o.inRing()) {
+        const id = this.chainFin.move;
+        this.chainFin = null;
+        o.sub.time = Math.max(o.sub.time, o.st + 2);
+        m.startGroundFinisher(this, o, id);
+        return;
+      }
     }
     if (this.human && m.phase === 'MATCH_ACTIVE') this.bufferInput(dt, m);
     const fn = this['st_' + this.state];
@@ -3306,10 +3836,15 @@ class Wrestler {
     }
     if (i.c) {
       // downed opponent: finisher or pin (takes priority over everything else)
-      if (o.isDown() && o.state !== 'PINNED' && sameLevel && rel.d < 40 * BODY) {
-        if (this.momFull() && this.def.finType === 'ground' && this.inRing()) { m.startGroundFinisher(this, o); return true; }
-        if (this.inRing() && o.inRing()) { m.startPin(this, o); return true; }
+      if (o.isDown() && o.state !== 'PINNED' && sameLevel) {
+        // a top-rope finisher: he heads for the nearest turnbuckle that can reach the man
+        if (this.momFull() && this.def.finType === 'dive' && this.inRing() && o.inRing() && this.startAutoClimb(m)) return true;
+        if (rel.d < 40 * BODY) {
+          if (this.momFull() && this.def.finType === 'ground' && this.inRing()) { m.startGroundFinisher(this, o); return true; }
+          if (this.inRing() && o.inRing()) { m.startPin(this, o); return true; }
+        }
       }
+      if (this.tryChain(m, true)) return true;
       if (o.isStanding() && o.state !== 'RUN' && sameLevel && rel.d < 36 * BODY && o.hittable() && this.lockCool <= 0) {
         m.startGrapple(this, o); return true;
       }
@@ -3318,6 +3853,8 @@ class Wrestler {
         const cx = sgn(this.x) * RING.LIM, cz = sgn(this.z) * RING.LIM;
         if (Math.hypot(this.x - cx, this.z - cz) < 40 * WS && (rel.d > 34 * BODY || !o.isStanding())) { this.startClimb(m, cx, cz); return true; }
       }
+      // nobody in reach (or he's down out of reach): play to the crowd for momentum
+      if (!this.weapon && (rel.d > 80 * BODY || (o.isDown() && o.state !== 'PINNED') || !sameLevel)) { this.startTaunt(m); return true; }
       this.startStrike(m, STRIKES.whiffgrab); return true;
     }
     if (i.z) {
@@ -3326,7 +3863,9 @@ class Wrestler {
         if (wpn) { m.pickup(this, wpn); return true; }
       }
       if (this.weapon) { this.startStrike(m, STRIKES.weapon); return true; }
-      const s = this.combo === 0 ? STRIKES.jab : this.combo === 1 ? STRIKES.jab2 : STRIKES.chop;
+      if (this.tryChain(m, false)) return true;
+      const cb = this.def.combo;
+      const s = cb ? STRIKES[cb[this.combo]] : this.combo === 0 ? STRIKES.jab : this.combo === 1 ? STRIKES.jab2 : STRIKES.chop;
       this.combo = (this.combo + 1) % 3; this.comboT = 0.55;
       this.startStrike(m, s); return true;
     }
@@ -3349,6 +3888,43 @@ class Wrestler {
     return false;
   }
   canSpring() { return this.def.perk === 'flyer' || this.def.stats.spd >= 8; }
+  // chain wrestling: while the man is still staggering from one hold, the next one goes on
+  // without a lock-up (up to def.chain holds in a row)
+  tryChain(m, heavy) {
+    const o = this.opp;
+    if (!(this.chainT > 0) || this.chainN >= (this.def.chain || 0) || o.state !== 'HURT' || !o.inRing() || !this.inRing()) return false;
+    if (this.relTo(o).d > 46 * BODY) return false;
+    this.faceToward(o);
+    this.chainT = 0; this.chainN++;
+    FX.popup('CHAIN x' + (this.chainN + 1) + '!', this.x, this.z, this.y + 104 * HK, '#40ffff', 1, 0.9);
+    SND.play('perfect');
+    this.addMom(3, 'chain' + this.chainN);
+    m.resolveGrapple(this, o, heavy ? 'heavy' : 'light', false);
+    return true;
+  }
+  startTaunt(m) {
+    this.setState('TAUNT', { gave: false });
+    this.vx = this.vz = 0;
+    if (this.opp) this.faceToward(this.opp);
+  }
+  // a top-rope finisher called from the mat: run to a turnbuckle that can reach him, climb, fly
+  startAutoClimb(m) {
+    const o = this.opp, L = RING.LIM, P = RING.ROPE - 12, reach = m.diveReach(this);
+    let best = null, bd = 1e9;
+    for (const cx of [-1, 1]) for (const cz of [-1, 1]) {
+      const dOpp = Math.hypot(o.x - cx * P, o.z - cz * P);
+      if (dOpp < 70 * WS || dOpp > reach * 0.95) continue;
+      const d = Math.hypot(this.x - cx * L, this.z - cz * L);
+      if (d < bd) { bd = d; best = [cx * L, cz * L]; }
+    }
+    if (!best) return false;
+    this.setState('AUTOCLIMB', { c: best });
+    // he stays down long enough for the trip up the turnbuckle
+    if (o.state === 'KNOCKDOWN' && o.sub.time !== Infinity) o.sub.time = Math.max(o.sub.time, o.st + bd / (this.runSpd * 0.75) + 1.6);
+    FX.popup('TO THE TOP ROPE!', this.x, this.z, this.y + 96 * HK, '#ffd040', 1, 1.1);
+    SND.cheer(0.7, 1.4); m.excite = Math.min(1, m.excite + 0.1);
+    return true;
+  }
   // distance to the ropes straight ahead along the run
   ropeDist() {
     const s = this.sub, L = RING.LIM;
@@ -3364,7 +3940,9 @@ class Wrestler {
     SND.play('whiff', 0.4);
   }
   startStrike(m, s, extra = {}) {
-    const o = this.opp, rel = this.relTo(o);
+    const o = this.opp, rel = this.relTo(o), dd = this.def;
+    // fast hands (shorter wind-up and recovery) and long arms (more reach)
+    if ((dd.strikeSpd || dd.reach) && s.reach && s.id !== 'weapon') s = { ...s, wind: s.wind * (dd.strikeSpd || 1), rec: s.rec * (dd.strikeSpd || 1), reach: s.reach * (dd.reach || 1), lunge: s.lunge ? s.lunge * (dd.reach || 1) : 0 };
     // auto-face the opponent in any direction (the heading is a free world angle)
     if (s.reach && rel.d < s.reach + 60 * WS) this.faceToward(o);
     const r2 = this.relTo(o);
@@ -3377,7 +3955,9 @@ class Wrestler {
   startCounter(m, kind) {
     const o = this.opp;
     this.faceToward(o);
-    this.setState('COUNTER_READY', { kind, c: COUNTERS[kind], runId: o.runId });
+    const c0 = COUNTERS[kind];
+    const c = this.def.perk === 'counter' ? { ...c0, win: c0.win + 4 / 60, trig: c0.trig + 6 } : c0; // counter master: 4 frames more
+    this.setState('COUNTER_READY', { kind, c, runId: o.runId });
     SND.play('tension');
   }
   // fire the readied counter on the charging opponent
@@ -3385,16 +3965,18 @@ class Wrestler {
     const o = this.opp, k = this.sub.kind;
     this.faceToward(o);
     if (k === 'grab') {
-      if (o.def.perk === 'heavy' && o.hp / o.maxHp > 0.5) { // can't catch the Emperor
+      if ((o.def.perk === 'heavy' || o.def.perk === 'giant') && o.hp / o.maxHp > 0.5) { // can't catch the Emperor
         FX.popup('TOO HEAVY!', o.x, o.z, o.y + 86 * HK, '#ff9040', 1);
         m.hit(o, this, { dmg: 9, kind: 'heavy', kb: 120, mom: 8, move: 'run', sfx: 'heavy', knock: 'down' });
         return;
       }
       FX.popup('COUNTER!', this.x, this.z, this.y + 90 * HK, '#40ffff', 1);
       SND.play('counter'); FX.hitStop(6); shake(7, 0.3);
+      m.reversalDrain(this, o);
       m.startScript(this, o, this.def.counter || 'backdrop');
       return;
     }
+    m.reversalDrain(this, o);
     if (k === 'clothesline') {
       FX.popup('CLOTHESLINE!', this.x, this.z, this.y + 90 * HK, '#ffd040', 1);
       m.hit(this, o, { dmg: 12, kind: 'heavy', kb: 50, mom: 12, move: 'clothesline', sfx: 'heavy', knock: 'flipnf', counter: true });
@@ -3409,8 +3991,10 @@ class Wrestler {
     this.vx = -f[0] * 30; this.vz = -f[1] * 30; this.vy = 150 * HK; this.y = this.ground + 4;
   }
   startClimb(m, cx, cz) {
-    const px = sgn(cx) * (RING.ROPE - 12), pz = sgn(cz) * (RING.ROPE - 12);
-    this.setState('TURNBUCKLE_CLIMB', { from: [this.x, this.z], to: [px, pz], perched: false, dur: this.def.perk === 'flyer' ? 0.3 : 0.6 });
+    const px = sgn(cx) * (RING.ROPE - 12), pz = sgn(cz) * (RING.ROPE - 12), d = this.def;
+    // top-rope specialists go up 35% faster; a giant takes his time
+    const dur = (d.perk === 'flyer' ? 0.3 : 0.6) / (d.perk === 'toprope' ? 1.35 : 1) / (d.climbSpd || 1) * (d.perk === 'giant' ? 1.6 : 1);
+    this.setState('TURNBUCKLE_CLIMB', { from: [this.x, this.z], to: [px, pz], perched: false, dur });
     this.setHead(px - this.x, pz - this.z);
     camForDive(m, px, pz, this.opp);
     SND.play('climb');
@@ -3578,7 +4162,12 @@ class Wrestler {
       if (m.strikeHits(this, o, r.reach * 1.12 * BODY, false, RUN_LANE)) {
         this.sub.hit = true;
         if (r.script) { m.startScript(this, o, r.script); return; }
-        m.hit(this, o, { dmg: r.dmg, kind: r.fin ? 'finisher' : 'heavy', kb: 150, mom: r.fin ? 0 : 10, move: 'run', sfx: 'heavy', knock: r.fin ? 'flip' : 'down', fin: r.fin, name: r.name, stun: r.stun, counter: !r.fin });
+        if (r.chain) { // first half of a two-part finisher: floor him, then follow up on the mat
+          m.hit(this, o, { dmg: r.dmg, kind: 'finisher', kb: 130, mom: 0, move: 'run', sfx: 'heavy', knock: 'down', name: r.name });
+          m.finisherFx(this, o, r.name);
+          o.lastFin = true;
+          this.chainFin = { move: r.chain, t: 2.4 };
+        } else m.hit(this, o, { dmg: r.dmg, kind: r.fin ? 'finisher' : 'heavy', kb: 150, mom: r.fin ? 0 : 10, move: 'run', sfx: 'heavy', knock: r.fin ? 'flip' : 'down', fin: r.fin, name: r.name, stun: r.stun, counter: !r.fin });
         if (r.both) { this.y = this.ground; this.knockdown(0.45, 'lieDown'); return; }
       }
     }
@@ -3612,6 +4201,47 @@ class Wrestler {
     if (this.st > 1.4) this.setState('IDLE');
   }
   st_POSE() { this.pose = this.sub.pose || 'taunt'; }
+  // playing to the crowd: momentum for showmen, a free shot for anyone watching
+  st_TAUNT(dt, m) {
+    const k = this.def.tauntMul || 1, dur = k >= 2 ? 0.75 : 0.95;
+    this.pose = Math.floor(this.st * 5) % 2 ? 'victory1' : 'taunt';
+    if (!this.sub.gave && this.st > dur * 0.45) {
+      this.sub.gave = true;
+      this.addMom(6 * k, 'taunt');
+      FX.popup(k >= 2 ? 'THE CROWD GOES WILD!' : 'TAUNT!', this.x, this.z, this.y + 96 * HK, '#ffe080', 1, 0.8);
+      m.crowdReact(this, 0.3 + 0.15 * k); m.excite = Math.min(1, m.excite + 0.05 * k);
+    }
+    if (this.st >= dur) this.setState('IDLE');
+  }
+  st_AUTOCLIMB(dt, m) {
+    const [cx, cz] = this.sub.c;
+    const tx = cx - sgn(cx) * 18, tz = cz - sgn(cz) * 18;
+    const dx = tx - this.x, dz = tz - this.z, d = Math.hypot(dx, dz);
+    if (d < 6 || this.st > 2.5 || m.phase !== 'MATCH_ACTIVE') { this.autoDive = true; this.startClimb(m, cx, cz); return; }
+    const step = Math.min(d, this.runSpd * 0.75 * dt);
+    this.setHead(dx, dz);
+    this.x += (dx / d) * step; this.z += (dz / d) * step;
+    this.confine(m);
+    this.pose = 'run' + (Math.floor(this.st / 0.075) % 4);
+  }
+  // Old School: walking the top rope out of the corner, then off it onto the man
+  st_ROPEWALK(dt, m) {
+    const s = this.sub, k = clamp(this.st / s.dur, 0, 1);
+    this.x = lerp(s.from[0], s.to[0], k); this.z = lerp(s.from[1], s.to[1], k);
+    this.y = PERCH_Y + 6;
+    this.setHead(s.to[0] - s.from[0], s.to[1] - s.from[1]);
+    this.pose = Math.floor(this.st / 0.16) % 2 ? 'ropeWalk1' : 'ropeWalk0';
+    m.ropePress(this, s.axis, 9);
+    if (Math.floor(this.st / 0.16) !== Math.floor((this.st - dt) / 0.16)) SND.play('rope', 0.45);
+    if (k >= 1) { this.faceToward(this.opp); m.startDive(this, { oldSchool: true }); }
+  }
+  // the deadman sits bolt upright... then rises
+  st_SITUP(dt) {
+    this.vx = this.vz = 0;
+    this.pose = 'sitUp';
+    if (this.sub.big && Math.random() < dt * 24) FX.burst(this.x + rand(-14, 14), this.z, this.y + rand(0, 40) * HK, 'aura', 1, { col: '#b070ff' });
+    if (this.st >= this.sub.time) this.setState('GETTING_UP', { prone: false, from: 'sitUp' });
+  }
   st_KNOCKDOWN(dt, m) {
     this.integrate(dt, 7); this.confine(m);
     this.y = this.ground;
@@ -3619,11 +4249,19 @@ class Wrestler {
     if (this.sub.dazed && Math.random() < dt * 5) FX.burst(this.x, this.z, this.y + 30 * HK, 'star', 1, { sp: 0.3 });
     // face-down bodies push up to their knees, face-up ones sit up first
     const prone = this.sub.pose === 'lieDown' || this.sub.pose === 'press' || this.sub.pose === 'coverHook';
+    // the deadman doesn't stay down: after a finisher he sits straight up (once a match),
+    // and now and then he sits up out of a slam halfway through the count
+    if (this.def.perk === 'deadman' && !prone && this.sub.time !== Infinity && m.phase === 'MATCH_ACTIVE' && this.hp > 0) {
+      if (this.lastFin && !this.deadmanUsed && this.st > 1.1) { m.deadmanSitUp(this, true); return; }
+      if (this.sub.zombie === undefined) this.sub.zombie = chance(0.22);
+      if (this.sub.zombie && !this.lastFin && this.st > this.sub.time * 0.5) { m.deadmanSitUp(this, false); return; }
+    }
     if (this.sub.time !== Infinity && this.st >= this.sub.time && m.phase === 'MATCH_ACTIVE') this.setState('GETTING_UP', { prone, from: this.sub.pose });
   }
   st_GETTING_UP() {
     this.vx = this.vz = 0;
-    this.pose = this.st < 0.25 ? (this.sub.prone ? 'kneel' : (this.sub.from === 'slump' ? 'slump' : 'sit')) : 'kneelUp';
+    const sit = this.def.perk === 'deadman' ? 'sitUp' : 'sit';
+    this.pose = this.st < 0.25 ? (this.sub.prone ? 'kneel' : (this.sub.from === 'slump' ? 'slump' : sit)) : 'kneelUp';
     if (this.st >= 0.55) { this.setState('IDLE'); this.invuln = 0.35; }
   }
   st_GRAPPLE_LOCK() { this.pose = 'lock'; this.vx = this.vz = 0; }
@@ -3651,7 +4289,7 @@ class Wrestler {
   st_DEFEATED() { this.pose = this.sub.pose || 'lieUp'; }
   st_WHIPPED(dt, m) {
     const s = this.sub, o = this.opp;
-    const spd = 320;
+    const spd = s.spd || 320;
     this.vx = s.dx * spd; this.vz = s.dz * spd;
     this.integrate(dt);
     if (s.back) {
@@ -3664,6 +4302,7 @@ class Wrestler {
         this.faceToward(o);
         FX.popup('REVERSAL!', this.x, this.z, this.y + 70 * HK, '#40ffff', 1);
         SND.play('counter'); FX.hitStop(5);
+        m.reversalDrain(this, o);
         m.startScript(this, o, MOVES[this.def.light].noThrow ? 'hiptoss' : this.def.light);
         return;
       }
@@ -3722,7 +4361,7 @@ class Wrestler {
     s.pt += dt;
     this.pose = 'perch';
     if (o) this.faceToward(o);
-    if (this.inp.z || this.inp.x || this.inp.c || s.pt > 3) { m.startDive(this); return; }
+    if (this.inp.z || this.inp.x || this.inp.c || s.pt > 3 || (this.autoDive && s.pt > 0.3)) { this.autoDive = false; m.startDive(this); return; }
   }
   st_DIVING(dt, m) {
     const s = this.sub, k = clamp(this.st / s.dur, 0, 1);
@@ -3734,7 +4373,9 @@ class Wrestler {
     } else if (s.moon) { // moonsault: a full back-flip off the ropes, landing chest-first
       const ang = k * 360 + 90;
       this.pose = k > 0.86 ? 'splash' : 'tumble' + (((Math.round(ang / 45) % 8) + 8) % 8);
-    } else this.pose = k < 0.35 ? 'dive' : s.downTarget ? 'splash' : 'crossbody';
+    } else if (s.elbow) this.pose = k < 0.3 ? 'victory1' : 'elbowDive'; // points to the sky, then the elbow
+    else if (s.old) this.pose = k < 0.5 ? 'chop0' : 'chop1';
+    else this.pose = k < 0.35 ? 'dive' : s.downTarget ? 'splash' : 'crossbody';
     if (k >= 1) { this.y = 0; m.landDive(this); }
   }
 }
@@ -3928,6 +4569,8 @@ class Match {
     this.p.setState('IDLE'); this.c.setState('IDLE');
     this.ref.setMode('roam');
     FX.banner('WRESTLE!', { s: 5, col: '#ffd040', dur: 1.1, y: 230, id: 'go', chrome: true });
+    // robes, coats and hats come off at the bell
+    this.wrestlers.forEach((w) => { if (w.gearSpr) FX.burst(w.x, w.z, w.y + 50 * HK, 'spark', 10, { sp: 1.1 }); });
     SND.cheer(0.8, 1.5);
     MUSIC.play(this.idx % 2 ? 'match2' : 'match');
     this.announce = '';
@@ -3979,7 +4622,7 @@ class Match {
   }
   separate() {
     const a = this.p, b = this.c;
-    const ok = (w) => ['IDLE', 'WALK', 'HURT', 'STRIKE', 'CORNER'].includes(w.state);
+    const ok = (w) => ['IDLE', 'WALK', 'HURT', 'STRIKE', 'CORNER', 'TAUNT'].includes(w.state);
     if (!ok(a) || !ok(b) || a.inRing() !== b.inRing()) return;
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), min = 43;
     if (d < min && d > 0.01) {
@@ -3998,7 +4641,7 @@ class Match {
     const reachX = ground ? reach + 16 : reach;
     if (r.dx < -12 || r.dx > reachX) return false;
     if (Math.abs(r.dz) > (ground ? 36 : lane)) return false;
-    if (def.y - def.ground > 40 * HK && def.state !== 'TURNBUCKLE_CLIMB') return false;
+    if (def.y - def.ground > 40 * HK && def.state !== 'TURNBUCKLE_CLIMB' && def.state !== 'ROPEWALK') return false;
     return true;
   }
   // ------------------------------------------------------- damage
@@ -4018,7 +4661,7 @@ class Match {
     this.stats.dmgDealt += att === this.p ? dmg : 0;
     this.addScore(att, dmg * 100);
     att.addMom(o.mom || 0, o.move);
-    def.mom = Math.min(99, def.mom + 1);
+    def.mom = Math.min(99, def.mom + (def.def.perk === 'surge' ? 3 : 1)); // the powerhouse feeds off the punishment
     if (o.kind === 'finisher' || o.kind === 'slam') def.mom = Math.max(0, def.mom - 4);
     if (def.weapon) this.dropWeapon(def);
     const f = att.fwd();
@@ -4039,6 +4682,11 @@ class Match {
     // dread super-armor: strikes don't interrupt at high momentum
     const armor = def.def.perk === 'armor' && def.mom >= 60 && (o.kind === 'light' || o.kind === 'heavy') && !o.weapon && o.knock !== 'down' && o.knock !== 'flip' && def.isStanding() && def.state !== 'RUN';
     if (armor) { FX.popup('ARMOR!', def.x, def.z, def.y + 80 * HK, '#a0ffa0', 1, 0.6); this.checkThunder(def); return; }
+    // super heavyweight: over half health, jabs don't even move him and no single blow floors him
+    if (def.def.perk === 'giant' && def.hp / def.maxHp > 0.5 && o.kind !== 'finisher' && !o.weapon && o.move !== 'dive' && o.move !== 'spring' && def.isStanding() && def.state !== 'RUN') {
+      if (o.kind === 'light') { FX.popup('NO SELL!', def.x, def.z, def.y + 96 * HK, '#a0ffa0', 1, 0.5); return; }
+      if (o.knock === 'down' || o.knock === 'flipnf') { o = { ...o, knock: 'hurt', kb: (o.kb || 0) * 0.25, stun: 0.45 }; FX.popup("HE WON'T GO DOWN!", def.x, def.z, def.y + 100 * HK, '#ff9040', 1, 0.9); }
+    }
     // reaction
     const kb = o.kb || 0;
     // a body knocked down falls along the line of the blow: backward (face up, feet toward
@@ -4046,7 +4694,7 @@ class Match {
     const fromFront = def.hx * f[0] + def.hz * f[1] <= 0;
     const fallBack = () => def.setHead(-f[0], -f[1]), fallFwd = () => def.setHead(f[0], f[1]);
     if (def.state === 'CORNER' && o.move === 'run') { dmg = Math.round(dmg * 0.35); def.hp = Math.max(0, def.hp - dmg); FX.popup('CORNER CRUSH!', def.x, def.z, def.y + 80 * HK, '#ff9040', 1); shake(7, 0.3); }
-    if (def.state === 'TURNBUCKLE_CLIMB') { // knocked off the turnbuckle
+    if (def.state === 'TURNBUCKLE_CLIMB' || def.state === 'ROPEWALK') { // knocked off the turnbuckle
       fallBack();
       def.setState('AIRBORNE', { spin: 0, pose: 'tumble2', landDmg: 6, down: 2.0 });
       def.vx = f[0] * 60 * BODY; def.vz = f[1] * 60 * BODY; def.vy = 120 * HK;
@@ -4078,6 +4726,7 @@ class Match {
     if (att.def.perk === 'stun' && o.kind === 'heavy') stun *= 1.5;
     const dazed = att.def.perk === 'stun' && (o.move === 'kick' || o.stun === true) && chance(0.55);
     if (o.stun === true) stun = 0.9;
+    if (def.surgeT > 0) stun *= 0.5; // comeback surge: shrugs it off
     def.setState('HURT', { time: dazed ? stun + 0.5 : stun, dazed });
     if (dazed) SND.play('stars');
     def.vx = f[0] * kb * BODY; def.vz = f[1] * kb * BODY;
@@ -4090,11 +4739,40 @@ class Match {
     const frac = w.hp / w.maxHp;
     let t = 1.15 + (1 - frac) * 1.3 + extra;
     if (w.human) t *= 0.85; else t *= lerp(1.1, 0.85, this.lvl);
+    if (w.def.getUp) t *= w.def.getUp; // the relentless brawler is up before you know it
     return Math.min(3.4, t);
   }
   checkThunder(w) {
-    if (w.def.perk === 'thunder' && !w.thunderUsed && !w.pendingThunder && w.hp > 0 && w.hp / w.maxHp < 0.25) w.pendingThunder = true;
+    const low = w.hp > 0 && w.hp / w.maxHp < 0.25;
+    if (w.def.perk === 'thunder' && !w.thunderUsed && !w.pendingThunder && low) w.pendingThunder = true;
+    if (w.def.perk === 'surge' && !w.surgeUsed && !w.pendingSurge && low) w.pendingSurge = true;
   }
+  // counter master: a reversal also bleeds the other man's momentum away
+  reversalDrain(w, o) {
+    if (w.def.perk !== 'counter' || !o) return;
+    const k = Math.min(o.mom, 15);
+    o.mom -= k; w.addMom(6, 'reversal');
+    if (k >= 1) FX.popup('-' + Math.round(k) + '% MOMENTUM', o.x, o.z, o.y + 108 * HK, '#ff9040', 1, 0.9);
+  }
+  // the deadman sits bolt upright: after a finisher (once a match, a huge momentum swing),
+  // or now and then out of an ordinary slam
+  deadmanSitUp(d, big) {
+    d.vx = d.vz = 0; d.y = d.ground;
+    d.setState('SITUP', { time: big ? 1.0 : 0.55, big });
+    if (big) {
+      d.deadmanUsed = true; d.lastFin = false;
+      FX.banner('DEADMAN SIT-UP!', { s: 3, y: 196, dur: 1.8, col: '#c080ff', id: 'count', chrome: true });
+      SND.play('thunder'); FX.doFlash(0.55, '#a060ff'); shake(6, 0.4); FX.hitStop(8);
+      const want = d.mom + 30;
+      d.mom = Math.min(99.9, want);
+      if (want >= 100) d.addMom(1); // tops him up and fires the FINISHER READY! call-out
+      SND.boo(0.5, 1); SND.cheer(0.9, 2); this.excite = 1;
+    } else {
+      FX.popup('SITS UP!', d.x, d.z, d.y + 60 * HK, '#c080ff', 1, 0.9);
+      SND.play('tension'); d.addMom(8, 'zombie');
+    }
+  }
+  diveReach(w) { return (w.def.perk === 'flyer' ? 170 : w.def.perk === 'toprope' ? 172 : 120) * WS * (w.def.diveRange || 1); }
   crowdReact(att, amt) {
     if (att.def.align === 'heel') { SND.boo(0.4 + amt * 0.5, 1.4); if (amt > 0.8) SND.cheer(0.4, 1); }
     else SND.cheer(0.4 + amt * 0.6, 1.3);
@@ -4232,12 +4910,14 @@ class Match {
     const both = a.human && b.human; // online: two people fight over the same meter
     const human = a.human ? a : b.human ? b : null;
     const other = human ? (human === a ? b : a) : null;
-    const zw = (w) => clamp(0.11 + w.def.stats.tec * 0.018 - w.opp.def.stats.tec * 0.004 - this.lvl * 0.02, 0.1, 0.32);
+    const zw = (w) => clamp(0.11 + w.def.stats.tec * 0.018 - w.opp.def.stats.tec * 0.004 - this.lvl * 0.02 + (w.def.perk === 'counter' ? 0.03 : 0), 0.1, 0.35);
+    a.chainN = b.chainN = 0;
+    const aiQuick = (w) => (w.def.perk === 'counter' ? 0.75 : 1); // counter masters commit faster
     const zoneW = human ? zw(human) : 0.2;
     this.grapple = {
       a, b, t: 0, human, both, cur: Math.random(), dir: chance(0.5) ? 1 : -1, zws: [zw(this.p), zw(this.c)],
       speed: 1.05 + this.lvl * 0.55, zoneC: rand(0.25, 0.75), zoneW, ticks: 0,
-      aiT: { [a.side]: rand(0.75, 1.6) - this.lvl * 0.25, [b.side]: rand(0.75, 1.6) - this.lvl * 0.25 },
+      aiT: { [a.side]: (rand(0.75, 1.6) - this.lvl * 0.25) * aiQuick(a), [b.side]: (rand(0.75, 1.6) - this.lvl * 0.25) * aiQuick(b) },
       flash: 0, result: null, swivel, depth,
     };
     SND.play('tension');
@@ -4276,6 +4956,7 @@ class Match {
         } else {
           FX.popup('COUNTER!', o.x, o.z, o.y + 86 * HK, '#ff6060', 1);
           SND.play('counter');
+          this.reversalDrain(o, h);
           this.resolveGrapple(o, h, 'light', false);
         }
         return;
@@ -4293,6 +4974,7 @@ class Match {
           FX.popup('COUNTER!', o.x, o.z, o.y + 86 * HK, '#ff6060', 1);
           SND.play('counter');
           this.grapple = null;
+          this.reversalDrain(o, h);
           this.resolveGrapple(o, h, this.c.ai ? o.ai.grappleChoice(true) : 'light', false);
         }
         return;
@@ -4329,7 +5011,7 @@ class Match {
     if (choice === 'heavy' && win.momFull() && win.def.finType === 'grapple') choice = 'finisher';
     if (choice === 'break') { this.breakGrapple({ a: win, b: lose }); return; }
     // the Emperor can't be slammed or whipped while healthy
-    if (lose.def.perk === 'heavy' && lose.hp / lose.maxHp > 0.5 && choice !== 'finisher') {
+    if ((lose.def.perk === 'heavy' || lose.def.perk === 'giant') && lose.hp / lose.maxHp > 0.5 && choice !== 'finisher') {
       const mv = choice === 'whip' ? null : MOVES[choice === 'heavy' ? win.def.heavy : win.def.light];
       if (choice === 'whip' || (mv && !mv.noThrow)) {
         FX.popup('TOO HEAVY!', lose.x, lose.z, lose.y + 86 * HK, '#ff9040', 1);
@@ -4361,7 +5043,7 @@ class Match {
     const tx = w[0] ? (sgn(w[0]) * L - d.x) / w[0] : 1e9, tz = w[1] ? (sgn(w[1]) * L - d.z) / w[1] : 1e9;
     const dist = Math.min(tx, tz);
     const through = d.inRing() && ((perfect && dist < 90) || (a.def.perk === 'brawler' && dist < 60 && chance(0.5)) || (a.ai && dist < 95 && chance(a.def.ai.out * 0.75)));
-    d.setState('WHIPPED', { dx: w[0], dz: w[1], back: false, through, from: a });
+    d.setState('WHIPPED', { dx: w[0], dz: w[1], back: false, through, from: a, spd: a.def.whipSpd || 320 });
     d.setHead(w[0], w[1]);
     d.runId++;
     camEval(this, 0.35);
@@ -4414,12 +5096,13 @@ class Match {
     this.scripts.push(sc);
     a.addMom(mv.mom, moveId);
     if (mv.fin) this.finisherFx(a, d, mv.name);
-    else FX.popup(mv.name, a.x, a.z, a.y + 92 * HK, '#ffe080', 1, 1.1);
+    else FX.popup(mv.name, a.x, a.z, a.y + 92 * HK, mv.chainFin ? '#ff6060' : '#ffe080', 1, 1.1);
+    if (mv.dirty) { FX.popup('DIRTY!', d.x, d.z, d.y + 104 * HK, '#ff9040', 1, 0.9); SND.boo(0.6, 1.2); }
     SND.play('whoosh', 0.6);
     if (mv.sub) this.setupSubmission(sc);
     this.camLock = true;
   }
-  startGroundFinisher(a, d) {
+  startGroundFinisher(a, d, moveId = a.def.fin) {
     // stand the attacker next to the downed opponent, facing them
     const rel = toCam(d.x - a.x, d.z - a.z);
     a.face = rel[0] >= 0 ? 1 : -1;
@@ -4427,7 +5110,7 @@ class Match {
     a.x = d.x - f2[0] * 30 * BODY; a.z = d.z - f2[1] * 30 * BODY;
     a.confine(this);
     d.face = -a.face;
-    this.startScript(a, d, a.def.fin);
+    this.startScript(a, d, moveId);
   }
   scriptPose(keys, t) {
     let i = 0;
@@ -4490,7 +5173,7 @@ class Match {
     dmg = Math.max(1, Math.round(dmg));
     d.hp = Math.max(0, d.hp - dmg); d.flash = 0.12;
     this.addScore(a, dmg * 120);
-    d.lastFin = !!mv.fin;
+    d.lastFin = !!(mv.fin || mv.chainFin);
     const kind = h[1];
     if (kind === 'slam' || kind === 'finisher') {
       SND.play('slam', kind === 'finisher' ? 1.2 : 1);
@@ -4506,7 +5189,7 @@ class Match {
       SND.play('heavy'); FX.hitStop(4); shake(4, 0.25); FX.burst(d.x, d.z, d.y + 46 * HK, 'star', 5);
     }
     FX.popup(String(dmg), d.x, d.z, d.y + 50 * HK, '#ffffff', 1, 0.6);
-    if (sc.mv.fin && sc.inRing) this.addScore(a, 3000);
+    if ((sc.mv.fin || sc.mv.chainFin) && sc.inRing) this.addScore(a, 3000);
     this.checkThunder(d);
   }
   endScript(sc) {
@@ -4517,8 +5200,10 @@ class Match {
     a.y = a.ground; d.y = d.ground;
     if (this.result) return;
     if (mv.sub) { this.finishSubmission(sc); return; }
-    if (mv.dEnd === 'stagger') d.setState('HURT', { time: 0.6, dazed: true });
-    else d.knockdown(this.downTime(d, mv.fin ? 1.2 : 0.35), d.pose === 'lieDown' || d.pose === 'legsUp' ? 'lieDown' : 'lieUp');
+    if (mv.dEnd === 'stagger') d.setState('HURT', { time: a.def.chain ? 0.95 : 0.6, dazed: true });
+    else d.knockdown(this.downTime(d, mv.fin || mv.chainFin ? 1.2 : 0.35), d.pose === 'lieDown' || d.pose === 'legsUp' ? 'lieDown' : 'lieUp');
+    // chain wrestling: a hold that leaves him staggering opens a window for the next one
+    if (a.def.chain) { if (mv.dEnd === 'stagger' && a.chainN < a.def.chain) a.chainT = 0.9; else { a.chainT = 0; a.chainN = 0; } }
     if (mv.endPin && a.inRing() && d.inRing() && this.phase === 'MATCH_ACTIVE') {
       if (mv.endPin === 'bridge') { this.startPin(a, d, { keep: true, pose: 'bridge' }); return; }
       this.startPin(a, d);
@@ -4567,8 +5252,9 @@ class Match {
     this.ref.setMode('roam');
     if (sc.subEsc) { a.setState('IDLE'); d.knockdown(0.8, 'lieDown'); return; }
     if (d.hp / d.maxHp < 0.36) {
-      d.knockdown(Infinity, 'lieDown');
-      a.setState('POSE', { pose: 'sharpshooter' });
+      const held = this.scriptPose(sc.mv.a, sc.mv.sub[0] + 0.01).pose, dheld = this.scriptPose(sc.mv.d, sc.mv.sub[0] + 0.01).pose;
+      d.knockdown(Infinity, dheld === 'lieUp' ? 'lieUp' : 'lieDown');
+      a.setState('POSE', { pose: held });
       FX.banner('TAP OUT!', { s: 5, y: 210, col: '#ff4040', dur: 2.2, chrome: true });
       this.endMatch(a, d, 'SUBMISSION');
     } else {
@@ -4582,6 +5268,7 @@ class Match {
     const frac = w.hp / w.maxHp;
     let zw = clamp(0.07 + frac * 0.36, 0.06, 0.42) * zoneScale;
     if (w.lastFin) zw *= 0.72;
+    if (w.def.kickout) zw *= 1 + w.def.kickout * 2; // never count him out
     zw = Math.max(0.055, zw);
     return { cur: 0, dir: 1, speed: 1.15 + this.lvl * 0.35, zc: rand(0.3, 0.7), zw, miss: 0, lock: 0, flash: 0 };
   }
@@ -4676,11 +5363,14 @@ class Match {
       else if (frac > 0.25) p = 0.96 - (0.5 - frac) * 1.4;
       else p = 0.14 + frac * 1.8;
       if (d.lastFin) p *= 0.5;
+      if (d.def.kickout) p += d.def.kickout;
       if (frac <= 0.5) p += (this.lvl - 0.5) * 0.12;
       if (frac > 0.5 && !d.lastFin) p = 1;
       if (d.hp <= 0) p = 0;
       if (chance(clamp(p, 0, 1))) pin.kickAt = frac > 0.55 ? rand(0.5, 1.7) : frac > 0.3 ? rand(1.3, 2.7) : rand(2.3, 2.94);
     }
+    // the deadman, pinned after a finisher, sits straight up out of it (once a match)
+    if (d.def.perk === 'deadman' && d.lastFin && !d.deadmanUsed && d.hp > 0) { pin.deadman = true; pin.kickAt = null; }
     this.pin = pin;
     this.addScore(a, 200);
     SND.play('thud', 0.6);
@@ -4709,6 +5399,7 @@ class Match {
     const toSlap = Math.min(pn.ct, countLen - pn.ct);
     const onSlap = toSlap < 0.12 && progress > 0.85;
     if (pn.bar) pn.bar.bonus = onSlap;
+    if (pn.deadman && progress >= 1.6) { this.endPin('deadman', progress); return; }
     // defender's kick-out
     if (pn.bar) {
       if (this.updateBar(pn.bar, dt, d.inp)) { this.endPin('kickout', progress, onSlap); return; }
@@ -4742,6 +5433,8 @@ class Match {
       FX.banner('ROPE BREAK!', { s: 3, y: 190, dur: 1.2, col: '#ffd040', id: 'rb' });
       FX.popup('ROPE BREAK!', d.x, d.z, d.y + 60 * HK, '#ffd040', 1);
       SND.boo(0.3, 0.8);
+    } else if (how === 'deadman') {
+      SND.play('kickout');
     } else {
       const late = progress > 2.55;
       FX.banner(late ? '2.9!' : 'KICK OUT!', { s: late ? 6 : 3, y: 196, dur: late ? 1.6 : 1.2, col: late ? '#40ffff' : '#ffffff', id: 'count', chrome: late });
@@ -4763,27 +5456,50 @@ class Match {
     const f = a.fwd();
     a.setState('AIRBORNE', { pose: 'sit', down: 0.25, landPose: 'sit' });
     a.vx = -f[0] * 50 * BODY; a.vz = -f[1] * 50 * BODY; a.vy = 70 * HK;
-    d.knockdown(0.45, 'lieUp');
+    if (how === 'deadman') this.deadmanSitUp(d, true);
+    else d.knockdown(0.45, 'lieUp');
     d.lastFin = false;
     this.camT = 0.9; // let the kick-out land before any re-framing
   }
   // ------------------------------------------------------- dives
   startDive(w, opt = {}) {
     const o = w.opp;
+    // Old School: off the turnbuckle onto a man still on his feet, the deadman walks the rope first
+    if (!opt.oldSchool && w.def.oldSchool && w.state === 'TURNBUCKLE_CLIMB' && o.inRing() && o.isStanding() && this.startRopeWalk(w)) return;
     let tx = o.x, tz = o.z;
-    const d = Math.hypot(tx - w.x, tz - w.z), maxD = (w.def.perk === 'flyer' || opt.spring ? 170 : 120) * WS;
+    const d = Math.hypot(tx - w.x, tz - w.z), maxD = opt.spring ? Math.max(170 * WS, this.diveReach(w)) : this.diveReach(w);
     if (d > maxD) { tx = w.x + ((tx - w.x) / d) * maxD; tz = w.z + ((tz - w.z) / d) * maxD; }
     tx = clamp(tx, -RING.LIM, RING.LIM); tz = clamp(tz, -RING.LIM, RING.LIM);
     const downTarget = o.isDown() && o.inRing();
     const spin = !opt.spring && w.def.perk === 'flyer' && w.momFull() && downTarget;
+    const elbow = !opt.spring && w.def.finType === 'dive' && w.momFull() && downTarget; // diving elbow drop
+    const springFin = !!opt.spring && w.def.finType === 'spring' && w.momFull(); // springboard finisher
     const moon = !!opt.spring && downTarget; // springboard moonsault onto a downed man, crossbody otherwise
+    const old = !!opt.oldSchool;
     w.setHead(tx - w.x, tz - w.z);
-    w.setState('DIVING', { from: [w.x, w.z], to: [tx, tz], y0: w.y, arc: (spin ? 46 : moon ? 40 : 28) * HK, dur: spin ? 0.95 : moon ? 0.8 : clamp(0.42 + d / 400, 0.45, 0.75), downTarget, spin, moon, spring: !!opt.spring });
+    const arc = (spin ? 46 : elbow ? 54 : moon ? 40 : springFin ? 36 : 28) * HK;
+    const dur = spin ? 0.95 : elbow ? 0.95 : moon ? 0.8 : old ? 0.5 : clamp(0.42 + d / 400, 0.45, 0.75);
+    w.setState('DIVING', { from: [w.x, w.z], to: [tx, tz], y0: w.y, arc, dur, downTarget, spin, moon, elbow, springFin, old, spring: !!opt.spring });
     SND.play('dive');
     this.excite = Math.min(1, this.excite + 0.15);
     SND.cheer(0.6, 1);
     if (spin) FX.banner('450 FALCON SPLASH!', { s: 2, y: 150, col: '#ffd040', dur: 1.2, id: 'dive' });
-    if (opt.spring) FX.popup(moon ? 'SPRINGBOARD MOONSAULT!' : 'SPRINGBOARD CROSSBODY!', w.x, w.z, w.y + 70 * HK, '#ffd040', 1, 1.1);
+    if (elbow) FX.banner('DIVING ELBOW DROP!', { s: 2, y: 150, col: '#ffd040', dur: 1.2, id: 'dive' });
+    if (springFin) FX.banner('SPRINGBOARD CROSSBODY!', { s: 2, y: 150, col: '#ffd040', dur: 1.2, id: 'dive' });
+    else if (opt.spring) FX.popup(moon ? 'SPRINGBOARD MOONSAULT!' : 'SPRINGBOARD CROSSBODY!', w.x, w.z, w.y + 70 * HK, '#ffd040', 1, 1.1);
+  }
+  // walk the top rope from the corner along the side nearer the opponent, then leap off it
+  startRopeWalk(w) {
+    const o = w.opp, L = RING.LIM, px = w.x, pz = w.z;
+    const alongX = Math.abs(o.z - pz) < Math.abs(o.x - px); // the rope running along x is closer to him
+    const to = alongX ? [clamp(o.x, -L * 0.55, L * 0.55), pz] : [px, clamp(o.z, -L * 0.55, L * 0.55)];
+    const len = Math.hypot(to[0] - px, to[1] - pz);
+    if (len < 50) return false; // he's right under the corner: just dive
+    w.setState('ROPEWALK', { from: [px, pz], to, axis: alongX ? 'z' : 'x', dur: clamp(len / 120, 0.6, 1.3) });
+    FX.popup('OLD SCHOOL!', w.x, w.z, w.y + 70 * HK, '#c080ff', 1, 1.2);
+    SND.cheer(0.8, 1.6); SND.play('tension');
+    this.excite = Math.min(1, this.excite + 0.15);
+    return true;
   }
   // high-flyer running at the ropes: hop onto the middle rope and fly back in off the recoil
   startSpringboard(w) {
@@ -4799,18 +5515,33 @@ class Match {
   landDive(w) {
     const o = w.opp, s = w.sub;
     const dist = Math.hypot(o.x - w.x, o.z - w.z);
-    if (dist < 28 * BODY && o.inRing() && (o.isDown() || o.hittable())) {
+    const R0 = 28 * BODY * (w.def.perk === 'toprope' ? 1.25 : 1); // top-rope specialists: a bigger target
+    const dm = w.def.diveDmg || 1;
+    if (dist < R0 && o.inRing() && (o.isDown() || o.hittable())) {
+      // the springboard finisher pins him whether he was standing or down
+      if (s.springFin) {
+        this.finisherFx(w, o, finName(w.def));
+        this.hit(w, o, { dmg: 28, kind: 'finisher', mom: 0, move: 'spring', sfx: 'slam', knock: 'stay' });
+        o.lastFin = true;
+        o.knockdown(this.downTime(o, 1.2), 'lieUp');
+        w.x = o.x; w.z = o.z; this.startPin(w, o, { splash: true });
+        return;
+      }
       if (o.isDown()) {
-        const fin = s.spin;
-        const dmg = fin ? 28 : s.moon ? 15 : 13;
-        if (fin) { this.finisherFx(w, o, '450 FALCON SPLASH'); }
+        const fin = s.spin || s.elbow;
+        const dmg = fin ? 28 : Math.round((s.moon ? 15 : 13) * dm);
+        if (fin) { this.finisherFx(w, o, s.elbow ? 'DIVING ELBOW DROP' : '450 FALCON SPLASH'); }
         this.hit(w, o, { dmg, kind: fin ? 'finisher' : 'slam', mom: fin ? 0 : 14, move: s.spring ? 'spring' : 'dive', sfx: 'slam', knock: 'stay' });
         o.lastFin = fin;
         o.knockdown(this.downTime(o, fin ? 1.2 : 0.5), 'lieUp');
         if (fin) { w.x = o.x; w.z = o.z; this.startPin(w, o, { splash: true }); return; }
         w.knockdown(0.35, 'lieDown');
+      } else if (s.old) {
+        FX.popup('OLD SCHOOL!', o.x, o.z, o.y + 96 * HK, '#c080ff', 1, 1);
+        this.hit(w, o, { dmg: 15, kind: 'heavy', mom: 16, move: 'dive', sfx: 'chop', knock: 'down', kb: 70 });
+        w.y = w.ground; w.setState('STRIKE', { s: { p0: 'kneelUp', p1: 'idle0', wind: 0.2, act: 0.02, rec: 0.15, reach: 0, id: 'recover' }, hit: true });
       } else {
-        this.hit(w, o, { dmg: s.spring ? 13 : 12, kind: 'heavy', mom: 14, move: s.spring ? 'spring' : 'dive', sfx: 'slam', knock: 'down', kb: 60 });
+        this.hit(w, o, { dmg: Math.round((s.spring ? 13 : 12) * dm), kind: 'heavy', mom: 14, move: s.spring ? 'spring' : 'dive', sfx: 'slam', knock: 'down', kb: 60 });
         w.knockdown(0.5, 'lieDown');
       }
       SND.play('slam');
@@ -5046,7 +5777,7 @@ class Match {
     CAM.cool -= dt;
     this.camT = (this.camT || 0) - dt;
     if (this.phase !== 'MATCH_ACTIVE' || this.scripts.length || this.grapple || this.pin || this.corner) return;
-    const calm = (w) => ['IDLE', 'WALK', 'HURT', 'KNOCKDOWN', 'GETTING_UP', 'CORNER', 'STRIKE', 'TURNBUCKLE_CLIMB'].includes(w.state);
+    const calm = (w) => ['IDLE', 'WALK', 'HURT', 'KNOCKDOWN', 'GETTING_UP', 'CORNER', 'STRIKE', 'TURNBUCKLE_CLIMB', 'TAUNT', 'SITUP'].includes(w.state);
     if (this.camT <= 0 && CAM.cool <= 0 && calm(this.p) && calm(this.c)) { this.camT = 0.4; if (camEval(this, 1.2)) CAM.cool = 2.6; }
   }
   // ------------------------------------------------------- end
@@ -5119,7 +5850,7 @@ class AI {
   grappleChoice(counter) {
     const w = this.w, o = w.opp, p = this.p;
     if (w.momFull() && w.def.finType === 'grapple') return 'finisher';
-    if (o.def.perk === 'heavy' && o.hp / o.maxHp > 0.5) return MOVES[w.def.light].noThrow ? 'light' : 'break';
+    if ((o.def.perk === 'heavy' || o.def.perk === 'giant') && o.hp / o.maxHp > 0.5) return MOVES[w.def.light].noThrow ? 'light' : 'break';
     if (counter) return 'light';
     const lowHp = 1 - o.hp / o.maxHp;
     const r = Math.random();
@@ -5152,6 +5883,8 @@ class AI {
       return;
     }
     if (w.state === 'RUN') { this.runControl(inp); return; }
+    // chain wrestling: straight into the next hold while he staggers
+    if (w.chainT > 0 && o.state === 'HURT' && w.controllable() && chance(dt * (4 + this.lvl * 8))) { if (chance(0.35 + this.lvl * 0.2)) inp.c = true; else inp.z = true; return; }
     // the opponent is charging at us off the ropes: ready a counter
     if (w.controllable() && w.canCounter(o)) {
       const r = w.relTo(o);
@@ -5210,8 +5943,11 @@ class AI {
     if (o.isDown() && o.state !== 'PINNED') {
       const frac = o.hp / o.maxHp;
       const underRopes = Math.max(Math.abs(o.x), Math.abs(o.z)) > RING.LIM - 8; // a pin here is a rope break
-      if (underRopes) { this.setPlan(chance(0.6) ? { type: 'stomp' } : { type: 'wait' }); return; }
+      if (underRopes && !(w.momFull() && w.def.finType === 'dive')) { this.setPlan(chance(0.6) ? { type: 'stomp' } : { type: 'wait' }); return; }
+      if (w.momFull() && w.def.finType === 'dive' && w.startAutoClimb(m)) { this.plan = null; return; }
       if (w.momFull() && w.def.finType === 'ground') { this.setPlan({ type: 'pin' }); return; }
+      // showmen play to the crowd while he's down
+      if (this.p.taunt && chance(this.p.taunt * 0.5) && !o.lastFin && o.state === 'KNOCKDOWN' && o.sub.time - o.st > 1.2) { this.setPlan({ type: 'taunt' }); return; }
       const remaining = o.state === 'KNOCKDOWN' ? o.sub.time - o.st : 0;
       if (p.dive > 0 && chance(p.dive) && remaining > 1.2) {
         const cx = sgn(w.x) * RING.LIM, cz = sgn(w.z) * RING.LIM;
@@ -5222,11 +5958,16 @@ class AI {
       this.setPlan({ type: 'wait' });
       return;
     }
-    if (o.state === 'TURNBUCKLE_CLIMB') { this.setPlan({ type: 'strike', kind: 'punch' }); return; }
+    if (o.state === 'TURNBUCKLE_CLIMB' || o.state === 'ROPEWALK') { this.setPlan({ type: 'strike', kind: 'punch' }); return; }
+    // the deadman heads up top for Old School while his man staggers
+    if (w.def.oldSchool && o.state === 'HURT' && o.sub.time - o.st > 0.3 && w.inRing()) {
+      const cx = sgn(w.x) * RING.LIM, cz = sgn(w.z) * RING.LIM;
+      if (Math.hypot(w.x - cx, w.z - cz) < 80 * WS && chance(0.3 + this.p.dive * 0.4)) { this.setPlan({ type: 'climb', cx, cz, old: true }); return; }
+    }
     if (o.state === 'CORNER') { this.setPlan(chance(0.5) ? { type: 'strike', kind: 'kick' } : { type: 'strike', kind: 'punch' }); return; }
     // ---- standing opponent
     if (w.momFull()) {
-      if (w.def.finType === 'running') { this.lastRun = this.m.time; this.setPlan({ type: 'run' }); return; }
+      if (w.def.finType === 'running' || w.def.finType === 'spring') { this.lastRun = this.m.time; this.setPlan({ type: 'run' }); return; }
       if (w.def.finType === 'grapple') { this.setPlan({ type: 'grab' }); return; }
     }
     this.attackPlan(rel);
@@ -5274,11 +6015,13 @@ class AI {
     // high-flyers spring off the ropes back at the opponent now and then
     if (w.canSpring() && r.dx < -20 && w.ropeDist() < 60 && o.inRing()) {
       if (this.sbRun !== w.runId) { this.sbRun = w.runId; this.sbRoll = Math.random(); }
-      if (this.sbRoll < 0.18 + this.p.dive * 0.4) { inp.c = true; return; }
+      if (this.sbRoll < (w.momFull() && w.def.finType === 'spring' ? 1 : 0.18 + this.p.dive * 0.4)) { inp.c = true; return; }
     }
     const reach = RUNS[w.momFull() && w.def.finType === 'running' ? w.def.fin : w.def.run].reach * 1.12 * BODY;
     // swing when the opponent is in range in front of us, otherwise keep bouncing off the ropes
-    if (o.isStanding() && r.dx > 0 && r.dx < reach + 36 && Math.abs(r.dz) < RUN_LANE) { inp.x = true; return; }
+    // (a springboard finisher holds the swing and keeps running for the ropes behind him)
+    const holdForSpring = w.momFull() && w.def.finType === 'spring' && w.canSpring();
+    if (!holdForSpring && o.isStanding() && r.dx > 0 && r.dx < reach + 36 && Math.abs(r.dz) < RUN_LANE) { inp.x = true; return; }
     if ((o.isDown() && r.dx > 0 && r.dx < 60 * WS) || ((w.sub.bounces || 0) >= 3 && r.dx < 0) || this.planT > 4) { inp.runTap = true; return; }
     // drift sideways onto the opponent's line (across a horizontal run, or across a depth run)
     if (Math.abs(r.dz) > 6 && r.dx > 30) {
@@ -5362,8 +6105,13 @@ class AI {
         if (this.planT > 3) this.plan = null;
         break;
       }
+      case 'taunt': {
+        if (w.controllable()) w.startTaunt(m);
+        this.plan = null;
+        break;
+      }
       case 'climb': {
-        if (o.state !== 'KNOCKDOWN') { this.plan = null; break; }
+        if (o.state !== 'KNOCKDOWN' && !(pl.old && o.isStanding())) { this.plan = null; break; }
         const tx = pl.cx - sgn(pl.cx) * 18, tz = pl.cz - sgn(pl.cz) * 18;
         if (this.steer(inp, tx, tz, 6)) { inp.mx = inp.my = 0; inp.c = true; this.plan = null; }
         if (this.planT > 2) this.plan = null;
@@ -5718,9 +6466,11 @@ function drawRings(ctx) {
     ctx.globalAlpha = 1;
   }
 }
-const LYING_POSES = new Set(['lieUp', 'lieDown', 'lieHooked', 'liePress', 'coverHook', 'coverX', 'press', 'legsUp', 'splash', 'pin', 'bridge']);
+const LYING_POSES = new Set(['lieUp', 'lieDown', 'lieHooked', 'liePress', 'coverHook', 'coverX', 'press', 'legsUp', 'splash', 'pin', 'bridge', 'fig4']);
 function drawWrestler(ctx, w, m) {
-  const pk = pickSprite(w.spr, w), spr = pk.spr;
+  // robes, coats and hats are worn on the way to the ring and come off at the bell
+  const sheet = w.gearSpr && m && m.phase === 'ENTRANCE' ? w.gearSpr : w.spr;
+  const pk = pickSprite(sheet, w), spr = pk.spr;
   const P = proj(w.x, w.z, w.y);
   const G0 = proj(w.x, w.z, w.ground);
   // ground shadow: a body lying on the mat gets a shadow along its whole length, which
@@ -6113,7 +6863,7 @@ function submitEntry(name) {
 function setState(s) {
   G.state = s; G.st = 0;
   // bake the next fight's wrestlers in the background while the map / tale of the tape is up
-  if (s === 'MAP_INTERMISSION' && G.pdef) { BAKER.want(SPRITES[G.ladder[G.round]], true); BAKER.want(SPRITES[G.pdef.id], true); BAKER.want(SPRITES.ref); }
+  if (s === 'MAP_INTERMISSION' && G.pdef) { [G.ladder[G.round], G.pdef.id].forEach((id) => { BAKER.want(SPRITES[id], true); BAKER.want(SPRITES[id + '_gear']); }); BAKER.want(SPRITES.ref); }
   if (s === 'ATTRACT_TITLE') { G.attract = 'title'; G.at = 0; G.demo = null; G.match = null; LOCAL_SIDE = 0; NET.reset(); camReset(); MUSIC.play('title'); SND.crowdSilence(); }
   if (s === 'CHAR_SELECT') { G.selDone = 0; MUSIC.play('select'); SND.crowdSilence(); }
   if (s === 'MAP_INTERMISSION') { G.mapT = 0; MUSIC.play('select'); SND.crowdSilence(); }
@@ -6131,13 +6881,18 @@ function insertCoin() {
 function beginTour() {
   const p = G.pdef;
   const rival = p.rival;
-  const pool = ROSTER.filter((r) => r.id !== p.id && r.id !== rival).sort((a, b) => a.tier - b.tier + (Math.random() - 0.5) * 0.9);
-  G.ladder = ['kid', ...pool.map((r) => r.id), rival];
+  // the tour is eight matches: a rookie to open, six of the rest (easiest first), and
+  // the arch-rival for the title. The Mohawk Kid opens every tour he isn't on himself.
+  const first = p.id !== 'kid' && rival !== 'kid' ? 'kid' : ROSTER.filter((r) => r.id !== p.id && r.id !== rival).sort((a, b) => a.tier - b.tier)[0].id;
+  const pool = ROSTER.filter((r) => r.id !== p.id && r.id !== rival && r.id !== first);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const six = pool.slice(0, 6).sort((a, b) => a.tier - b.tier + (Math.random() - 0.5) * 0.9);
+  G.ladder = [first, ...six.map((r) => r.id), rival];
   G.round = 0; G.score = 0; G.continues = 0; G.totalTime = 0; G.regional = false; G.champ = false;
   setState('MAP_INTERMISSION');
 }
 // everything the fight can show is baked before the bell (usually already done in the background)
-function readySheets(...ids) { ids.forEach((id) => BAKER.flush(SPRITES[id])); BAKER.flush(SPRITES.ref); }
+function readySheets(...ids) { ids.forEach((id) => { BAKER.flush(SPRITES[id]); BAKER.flush(SPRITES[id + '_gear']); }); BAKER.flush(SPRITES.ref); }
 function startMatch() {
   FX.reset();
   const opp = ALL_W[G.ladder[G.round]];
@@ -6205,15 +6960,10 @@ const UPD = {
       if (G.selDone > 1.3) beginTour();
       return;
     }
-    const col = G.sel % 4, row = Math.floor(G.sel / 4);
-    let moved = false;
-    if (INPUT.hit('left')) { G.sel = row * 4 + ((col + 3) % 4); moved = true; }
-    if (INPUT.hit('right')) { G.sel = row * 4 + ((col + 1) % 4); moved = true; }
-    if (INPUT.hit('up') || INPUT.hit('down')) { G.sel = ((row + 1) % 2) * 4 + col; moved = true; }
-    if (moved) { SND.play('select'); G.lastBezel = 0; }
-    if (INPUT.hit('start') || INPUT.hit('punch') || INPUT.hit('grab') || G.st > 25) {
-      G.pdef = ROSTER[G.sel];
-      BAKER.want(SPRITES[G.pdef.id], true);
+    if (selMove()) { SND.play('select'); G.lastBezel = 0; }
+    if (INPUT.hit('start') || INPUT.hit('punch') || INPUT.hit('grab') || G.st > SEL_TIME) {
+      G.pdef = selResolve();
+      BAKER.want(SPRITES[G.pdef.id], true); BAKER.want(SPRITES[G.pdef.id + '_gear']);
       G.selDone = 0.001;
       SND.play('confirm'); SND.cheer(0.6, 1.2);
       FX.doFlash(0.6);
@@ -6302,16 +7052,38 @@ function canvasTap(gx, gy) {
   }
   INPUT.tap('start'); // map, continue, game over, credits, high scores
 }
+// ---- the select grid: 6 x 3 portraits, the last cell is RANDOM
+const SEL_COLS = 6, SEL_ROWS = 3, SEL_TIME = 30;
+const selCell = (i) => [16 + (i % SEL_COLS) * 76, 38 + Math.floor(i / SEL_COLS) * 80];
+const selDef = () => ROSTER[G.sel] || null; // null on the RANDOM cell
+// cursor movement, shared by the arcade and online select screens (true when it moved)
+function selMove() {
+  const col = G.sel % SEL_COLS, row = Math.floor(G.sel / SEL_COLS);
+  let n = G.sel;
+  if (INPUT.hit('left')) n = row * SEL_COLS + ((col + SEL_COLS - 1) % SEL_COLS);
+  if (INPUT.hit('right')) n = row * SEL_COLS + ((col + 1) % SEL_COLS);
+  if (INPUT.hit('up')) n = ((row + SEL_ROWS - 1) % SEL_ROWS) * SEL_COLS + col;
+  if (INPUT.hit('down')) n = ((row + 1) % SEL_ROWS) * SEL_COLS + col;
+  n = Math.min(n, ROSTER.length);
+  if (n === G.sel) return false;
+  G.sel = n;
+  return true;
+}
+// confirming on RANDOM drops the cursor onto a real wrestler first
+function selResolve() {
+  if (G.sel >= ROSTER.length) { G.sel = Math.floor(Math.random() * ROSTER.length); G.selRand = 1; } else G.selRand = 0;
+  return ROSTER[G.sel];
+}
 // tap a wrestler to look at him, tap him again (or the big picture) to pick him
 function selectTap(x, y) {
-  for (let i = 0; i < ROSTER.length; i++) {
-    const cx = 16 + (i % 4) * 112 + 22, cy = 44 + Math.floor(i / 4) * 96;
-    if (x >= cx - 6 && x <= cx + 74 && y >= cy - 4 && y <= cy + 84) {
-      if (G.sel === i) INPUT.tap('start'); else { G.sel = i; G.st = Math.min(G.st, 20); SND.play('select'); G.lastBezel = 0; if (G.state === 'ONLINE_SELECT') NET.sendSel(); }
+  for (let i = 0; i <= ROSTER.length; i++) {
+    const [cx, cy] = selCell(i);
+    if (x >= cx - 4 && x <= cx + 72 && y >= cy - 4 && y <= cy + 78) {
+      if (G.sel === i) INPUT.tap('start'); else { G.sel = i; G.st = Math.min(G.st, SEL_TIME - 5); SND.play('select'); G.lastBezel = 0; if (G.state === 'ONLINE_SELECT') NET.sendSel(); }
       return;
     }
   }
-  if (y > 240 && y < 510 && x < 200) INPUT.tap('start');
+  if (y > 286 && y < 630 && x < 196) INPUT.tap('start');
 }
 function finishName() {
   const name = G.name.map((i) => NAME_CHARS[i]).join('').trim() || 'AAA';
@@ -6412,7 +7184,7 @@ function scanlines() {
   ctx.drawImage(_scan, 0, 0);
 }
 function bigSprite(id, pose, x, y, face = 1, scale = PIX, view = 'S') {
-  const set = SPRITES[id];
+  const set = typeof id === 'string' ? SPRITES[id] : id;
   const spr = (view !== 'S' && set.get(view, pose)) || set.get('S', pose) || set.get('S', 'idle0');
   blitSprite(ctx, spr, spr.c, Math.round(x), Math.round(y), (face < 0) !== !!spr.mir, 0, 0, scale);
   return spr;
@@ -6510,27 +7282,46 @@ const DRAW = {
     const hd = chromeText('SELECT YOUR WRESTLER', 2, '#ffffff', '#ffd040', '#c04010');
     ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), 10);
     const online = G.state === 'ONLINE_SELECT';
-    drawTextS(ctx, String(Math.max(0, Math.ceil((online ? NET_SELECT_TIME : 25) - G.st))), W - 10, 14, '#ff6060', 2, 'right');
-    ROSTER.forEach((r, i) => {
-      const cx = 16 + (i % 4) * 112, cy = 44 + Math.floor(i / 4) * 96;
+    drawTextS(ctx, String(Math.max(0, Math.ceil((online ? NET_SELECT_TIME : SEL_TIME) - G.st))), W - 10, 14, '#ff6060', 2, 'right');
+    for (let i = 0; i <= ROSTER.length; i++) {
+      const [cx, cy] = selCell(i), r = ROSTER[i];
       const sel = i === G.sel;
-      pxRect(ctx, cx + 22, cy, 68, 68, sel ? '#30308a' : '#141438');
-      pxFrame(ctx, cx + 22, cy, 68, 68, sel ? (blink(6) ? '#ffd040' : '#ffffff') : '#3a3a8a', sel ? 2 : 1);
-      ctx.drawImage(PORTRAITS[r.id], cx + 24, cy + 2, 64, 64);
-      drawTextS(ctx, r.short, cx + 56, cy + 72, sel ? '#ffd040' : '#c0c8ff', 1, 'center');
-      if (sel) drawTextO(ctx, online && NET.role === 'guest' ? '2P' : '1P', cx + 26, cy + 4, '#ffd040');
+      pxRect(ctx, cx, cy, 68, 68, sel ? '#30308a' : r ? '#141438' : '#20102c');
+      pxFrame(ctx, cx, cy, 68, 68, sel ? (blink(6) ? '#ffd040' : '#ffffff') : r ? '#3a3a8a' : '#8a3a8a', sel ? 2 : 1);
+      if (r) {
+        ctx.drawImage(PORTRAITS[r.id], cx + 2, cy + 2, 64, 64);
+        drawTextS(ctx, r.short, cx + 34, cy + 71, sel ? '#ffd040' : '#c0c8ff', 1, 'center');
+      } else {
+        // RANDOM: the roster flickers past behind a big question mark
+        ctx.globalAlpha = 0.28; ctx.drawImage(PORTRAITS[ROSTER[Math.floor(G.t * 9) % ROSTER.length].id], cx + 2, cy + 2, 64, 64); ctx.globalAlpha = 1;
+        const q = chromeText('?', 4, '#ffffff', '#ff60ff', '#6010a0');
+        ctx.drawImage(q, Math.round(cx + 34 - q.width / 2), cy + 18);
+        drawTextS(ctx, 'RANDOM', cx + 34, cy + 71, sel ? '#ffd040' : '#ff90ff', 1, 'center');
+      }
+      if (sel) drawTextO(ctx, online && NET.role === 'guest' ? '2P' : '1P', cx + 4, cy + 4, '#ffd040');
       if (online) NET.drawRivalCursor(i, cx, cy);
-    });
-    const r = ROSTER[G.sel];
-    panel(ctx, 6, 236, W - 12, H - 244, 'rgba(8,8,30,0.95)');
-    // spotlight + big sprite
+    }
+    const r = selDef();
+    panel(ctx, 6, 282, W - 12, H - 290, 'rgba(8,8,30,0.95)');
+    // spotlight + big sprite (in his entrance attire)
     ctx.fillStyle = 'rgba(255,255,200,0.07)';
-    ctx.beginPath(); ctx.moveTo(90, 244); ctx.lineTo(120, 244); ctx.lineTo(190, 496); ctx.lineTo(20, 496); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,200,0.1)'; ctx.beginPath(); ctx.ellipse(105, 496, 84, 14, 0, 0, Math.PI * 2); ctx.fill();
-    const pose = G.selDone ? (Math.floor(G.t * 4) % 2 ? 'victory1' : 'victory0') : (Math.floor(G.t * 2.5) % 2 ? 'idle1' : 'idle0');
-    bigSprite(r.id, pose, 105, 500, 1, PIX, 'F'); // facing the player, front view
-    let y = 250;
+    ctx.beginPath(); ctx.moveTo(90, 290); ctx.lineTo(120, 290); ctx.lineTo(190, 606); ctx.lineTo(20, 606); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,200,0.1)'; ctx.beginPath(); ctx.ellipse(105, 606, 84, 14, 0, 0, Math.PI * 2); ctx.fill();
     const x = 200;
+    if (!r) {
+      const k = ROSTER[Math.floor(G.t * 6) % ROSTER.length];
+      const spr = bigSprite(showSheet(k.id), Math.floor(G.t * 2.5) % 2 ? 'idle1' : 'idle0', 105, 610, 1, PIX, 'F');
+      blitSprite(ctx, spr, tinted(spr.c, '#100820'), 105, 610, !!spr.mir, 0, 0, PIX);
+      const q = chromeText('?', 6, '#ffffff', '#ff60ff', '#6010a0');
+      ctx.drawImage(q, Math.round(105 - q.width / 2), 410);
+      drawTextS(ctx, 'RANDOM SELECT', x, 300, '#ffd040', 2);
+      ['CAN\'T DECIDE? LET THE', 'WRESTLING GODS PICK FOR YOU.', '', ROSTER.length + ' WRESTLERS. ONE BELT.', 'ANYBODY COULD STEP THROUGH', 'THE CURTAIN...'].forEach((l, i) => drawText(ctx, l, x, 330 + i * 13, i > 2 ? '#c0c8ff' : '#ffffff'));
+      if (!G.selDone && blink(2)) drawTextO(ctx, KEYTXT('ENTER / Z: ROLL THE DICE', 'TAP AGAIN TO ROLL'), 337, 608, '#ffffff', 1, 'center');
+      return;
+    }
+    const pose = G.selDone ? (Math.floor(G.t * 4) % 2 ? 'victory1' : 'victory0') : (Math.floor(G.t * 2.5) % 2 ? 'idle1' : 'idle0');
+    bigSprite(showSheet(r.id), pose, 105, 610, 1, PIX, 'F'); // facing the player, front view
+    let y = 292;
     drawTextS(ctx, r.name, x, y, '#ffd040', 1); y += 13;
     drawText(ctx, 'FROM ' + r.from + ', ' + r.region, x, y, '#ffffff'); y += 11;
     drawText(ctx, r.style, x, y, '#40e0ff'); y += 11;
@@ -6539,20 +7330,21 @@ const DRAW = {
     statBar(x, y, 'POW', r.stats.pow, '#ff5040'); y += 11;
     statBar(x, y, 'TEC', r.stats.tec, '#40a0ff'); y += 16;
     drawText(ctx, 'SPECIAL:', x, y, '#ffd040'); y += 10;
-    drawText(ctx, r.perkText, x, y, '#ffffff'); y += 14;
-    const mv = [['RUNNING', RUNS[r.run].name], ['HEAVY', MOVES[r.heavy].name], ['FINISHER', (r.finType === 'running' ? RUNS[r.fin] : MOVES[r.fin]).name]];
+    wrap(r.perkText, 44).forEach((l) => { drawText(ctx, l, x, y, '#ffffff'); y += 10; }); y += 4;
+    const mv = [['RUNNING', RUNS[r.run].name], ['HEAVY', MOVES[r.heavy].name], ['FINISHER', finName(r)]];
     mv.forEach(([k, v]) => { drawText(ctx, k, x, y, '#a0b0ff'); y += 9; drawText(ctx, v, x + 8, y, k === 'FINISHER' ? '#ff6060' : '#ffffff'); y += 12; });
     drawText(ctx, 'ARCH-RIVAL: ' + ALL_W[r.rival].short, x, y + 2, '#ff9040');
-    statBar(x, y + 10, 'STA', Math.round((r.hp / 170) * 10), '#ffd040');
+    statBar(x, y + 10, 'STA', Math.round((r.hp / 200) * 10), '#ffd040');
     drawText(ctx, r.hp + ' HP', x + 122, y + 10, '#ffd040');
     drawText(ctx, 'REBOUND COUNTER: ' + MOVES[r.counter || 'backdrop'].name, x, y + 24, '#40ffff');
-    panel(ctx, 20, 512, W - 40, 40, '#f0f0e8', '#000000', '#ffffff');
-    drawText(ctx, r.short + ':', 30, 519, '#c01010');
-    drawText(ctx, '"' + r.taunts[Math.floor(G.t / 4) % r.taunts.length] + '"', 30, 533, '#101010');
-    drawText(ctx, 'FINISHER: ' + (r.finType === 'ground' ? 'C ON A DOWNED FOE' : r.finType === 'running' ? 'RUN + ATTACK' : 'C IN A LOCK-UP') + ' AT 100% MOMENTUM', W / 2, 562, '#a0b0ff', 1, 'center');
-    drawText(ctx, ALL_W[r.rival].short + ' AWAITS IN THE TITLE MATCH', W / 2, 578, '#ff9040', 1, 'center');
-    if (!G.selDone && blink(2)) drawTextO(ctx, KEYTXT('ENTER / Z TO SELECT', 'TAP A WRESTLER TWICE - OR START'), W / 2, H - 20, '#ffffff', 1, 'center');
-    if (G.selDone) drawTextO(ctx, r.short + ' ENTERS THE TOURNAMENT!', W / 2, H - 20, '#ffd040', 1, 'center');
+    panel(ctx, x - 4, 512, W - x - 6, 40, '#f0f0e8', '#000000', '#ffffff');
+    drawText(ctx, r.short + ':', x + 4, 517, '#c01010');
+    wrap('"' + r.taunts[Math.floor(G.t / 4) % r.taunts.length] + '"', 44).slice(0, 2).forEach((l, i) => drawText(ctx, l, x + 4, 529 + i * 10, '#101010'));
+    drawText(ctx, 'FINISHER AT 100% MOMENTUM:', 337, 560, '#a0b0ff', 1, 'center');
+    drawText(ctx, FIN_HOW[r.finType], 337, 572, '#ffffff', 1, 'center');
+    drawText(ctx, ALL_W[r.rival].short + ' AWAITS IN THE TITLE MATCH', 337, 588, '#ff9040', 1, 'center');
+    if (!G.selDone && blink(2)) drawTextO(ctx, KEYTXT('ENTER / Z TO SELECT', 'TAP HIM AGAIN - OR START'), 337, 608, '#ffffff', 1, 'center');
+    if (G.selDone) drawTextO(ctx, (G.selRand ? 'THE DICE SAY... ' : '') + r.short + '!', 337, 608, '#ffd040', 1, 'center');
   },
   MAP_INTERMISSION() {
     pxRect(ctx, 0, 0, W, H, '#020214');
@@ -6848,7 +7640,7 @@ function drawBezels() {
   L.drawImage(lg, 80 - lg.width / 2, 18); L.drawImage(lg2, 80 - lg2.width / 2, 46); L.drawImage(yr, 80 - yr.width / 2, 74);
   const ctl = [
     ['HOW TO PLAY', '#ffd040'], ['ARROWS/WASD  MOVE', '#40e0ff'], ['SHIFT/V + DIR  RUN', '#40e0ff'], [' ANY WAY, UP/DOWN TOO', '#ffffff'], [' BOUNCE OFF THE ROPES', '#ffffff'], ['', ''],
-    ['Z / J  PUNCH (3 HITS)', '#40e0ff'], ['X / K  KICK / STOMP', '#40e0ff'], ['C / L  GRAPPLE / PIN', '#40e0ff'], [' CLIMB AT A CORNER', '#ffffff'], [' REVERSE A WHIP', '#ffffff'], ['', ''],
+    ['Z / J  PUNCH (3 HITS)', '#40e0ff'], ['X / K  KICK / STOMP', '#40e0ff'], ['C / L  GRAPPLE / PIN', '#40e0ff'], [' CLIMB AT A CORNER', '#ffffff'], [' REVERSE A WHIP', '#ffffff'], [' FAR AWAY: TAUNT!', '#ffffff'], ['', ''],
     ['LOCK-UP TIMING', '#ffd040'], [' Z SLAM  X WHIP', '#ffffff'], [' C HEAVY / FINISHER', '#ffffff'], [' WHIP + DIAGONAL =', '#ffffff'], [' INTO THE CORNER!', '#ffffff'], ['', ''],
     ['FOE IN THE CORNER?', '#ffd040'], [' Z TEN PUNCHES', '#ffffff'], [' X CHARGE  C THROW', '#ffffff'], ['', ''],
     ['HE RUNS AT YOU?', '#ffd040'], [' Z LARIAT  X DROPKICK', '#ffffff'], [' C BACK DROP / SLAM', '#ffffff'], ['', ''],
@@ -6859,7 +7651,7 @@ function drawBezels() {
   ctl.forEach((c, i) => { if (c[0]) drawText(L, c[0], 16, 100 + i * 13, c[1]); });
   // right: move list
   const R = bctxR;
-  const w = G.pdef || (G.state === 'CHAR_SELECT' ? ROSTER[G.sel] : ROSTER[Math.floor(G.t / 4) % ROSTER.length]);
+  const w = G.pdef || (G.state === 'CHAR_SELECT' ? selDef() || ROSTER[Math.floor(G.t * 2) % ROSTER.length] : ROSTER[Math.floor(G.t / 4) % ROSTER.length]);
   drawText(R, 'MOVE LIST', 80, 18, '#ffd040', 2, 'center');
   R.drawImage(PORTRAITS[w.id], 48, 42, 64, 64);
   R.strokeStyle = '#ffd040'; R.strokeRect(47.5, 41.5, 65, 65);
@@ -6874,8 +7666,8 @@ function drawBezels() {
   lines.push(['C AS HE RUNS IN', '#ffd040']); wrap(MOVES[w.counter || 'backdrop'].name, 22).forEach((l) => lines.push([' ' + l, '#ffffff']));
   lines.push(['', '']);
   lines.push(['FINISHER', '#ff5050']);
-  wrap((w.finType === 'running' ? RUNS[w.fin] : MOVES[w.fin]).name, 22).forEach((l) => lines.push([' ' + l, '#ffffff']));
-  lines.push([w.finType === 'ground' ? ' C ON DOWNED FOE' : w.finType === 'running' ? ' RUN + ATTACK' : ' C IN A LOCK-UP', '#a0b0ff']);
+  wrap(finName(w), 22).forEach((l) => lines.push([' ' + l, '#ffffff']));
+  wrap(FIN_HOW[w.finType], 21).forEach((l) => lines.push([' ' + l, '#a0b0ff']));
   lines.push([' AT 100% MOMENTUM', '#a0b0ff']);
   lines.push(['', '']);
   lines.push(['SPECIAL', '#40ff80']);
@@ -6908,17 +7700,46 @@ document.addEventListener('visibilitychange', () => {
 // wrestler with front, back and side views) are baked lazily: in the background while
 // the map / tale of the tape is up, and flushed just before the bell.
 const MENU_FRAMES = [['S', 'idle0'], ['S', 'idle1'], ['F', 'idle0'], ['F', 'idle1'], ['F', 'victory0'], ['F', 'victory1']];
+// the side poses, front/back pose list and view overrides one sheet needs: signature poses
+// only go into their owner's sheet; an entrance-attire sheet only has the entrance poses
+function posesFor(id, gear) {
+  const base = id.replace(/_alt$/, '');
+  const ok = gear ? (k) => GEAR_POSES.includes(k) : (k) => !SIG_POSES[k] || SIG_POSES[k].includes(base);
+  const sub = (o) => { const r = {}; for (const k in o) if (ok(k)) r[k] = o[k]; return r; };
+  return [sub(POSES), FB_POSES.filter(ok), sub(POSES_F), sub(POSES_B)];
+}
+// a wrestler's sheets: his ring gear, plus the robe / coat / hat he wears to the ring.
+// Returns the look his portrait shows (the full entrance look).
+function makeSheets(def, look) {
+  look = { ...look, heel: def.align === 'heel' };
+  SPRITES[def.id] = new SpriteSheet(def.id, look, ...posesFor(def.id));
+  if (!def.gear) { delete SPRITES[def.id + '_gear']; return look; }
+  const gl = { ...look, ...def.gear };
+  SPRITES[def.id + '_gear'] = new SpriteSheet(def.id + '_gear', gl, ...posesFor(def.id, true));
+  return gl;
+}
+// the sheet the select screen shows (entrance attire when he has some)
+const showSheet = (id) => SPRITES[id + '_gear'] || SPRITES[id];
+function makePortraits(id, look) {
+  PORTRAITS[id] = renderPortrait(look, 0);
+  PORTRAITS_SAD[id] = renderPortrait(look, -1);
+  PORTRAITS_HAPPY[id] = renderPortrait(look, 1);
+}
+// select-screen frames (front view, in entrance attire) bake in the background once the
+// title is up, through the same baker as the sprite sheets
+const MENU_BAKE = {
+  list: [],
+  pending() { return this.list.length ? [[0, 0]] : []; },
+  get() { const [sh, v, k] = this.list.shift(); sh.get(v, k); },
+  done() { return !this.list.length; },
+};
 function artJobs() {
   const jobs = [];
-  ROSTER.concat([MOHAWK_KID]).forEach((r) => {
-    const look = { ...r.look, heel: r.align === 'heel' };
-    SPRITES[r.id] = new SpriteSheet(r.id, look, POSES, FB_POSES, POSES_F, POSES_B);
-    jobs.push(() => {
-      PORTRAITS[r.id] = renderPortrait(look, 0);
-      PORTRAITS_SAD[r.id] = renderPortrait(look, -1);
-      PORTRAITS_HAPPY[r.id] = renderPortrait(look, 1);
-    });
-    if (r !== MOHAWK_KID) MENU_FRAMES.forEach(([v, k]) => jobs.push(() => SPRITES[r.id].get(v, k)));
+  ROSTER.forEach((r) => {
+    const pl = makeSheets(r, r.look);
+    jobs.push(() => makePortraits(r.id, pl));
+    // boot draws only what the title needs; the rest of the menu frames come in the background
+    MENU_FRAMES.forEach(([v, k]) => { if (v === 'S') jobs.push(() => SPRITES[r.id].get(v, k)); else MENU_BAKE.list.push([showSheet(r.id), v, k]); });
   });
   SPRITES.ref = new SpriteSheet('ref', REF_LOOK, REF_POSES, REF_FB_POSES, REF_POSES_FB, REF_POSES_FB);
   jobs.push(buildArt);
@@ -6983,6 +7804,7 @@ function boot() {
     if (jobs.length) { setTimeout(pump, 0); return; }
     loadScores();
     INPUT.init();
+    BAKER.want(MENU_BAKE);
     setState('ATTRACT_TITLE');
     cv.focus();
     lastT = performance.now();
@@ -7132,12 +7954,13 @@ function altCostume(hex) {
 function altDef(def) {
   const id = def.id + '_alt';
   if (ALL_W[id]) return ALL_W[id];
-  const look = { ...def.look };
-  ['tights', 'trunks', 'boots', 'knee', 'wrist', 'shirt', 'vest', 'hat', 'pads', 'maskC', 'maskC2', 'elbowPad'].forEach((k) => { if (look[k]) look[k] = altCostume(look[k]); });
-  const alt = { ...def, id, look };
+  const KEYS = ['tights', 'trunks', 'boots', 'knee', 'wrist', 'shirt', 'vest', 'hat', 'hatBand', 'pads', 'maskC', 'maskC2', 'elbowPad',
+    'singlet', 'singletC2', 'sash', 'bandana', 'bandanaC2', 'gloves', 'coat', 'coatTrim', 'tie', 'shadesC'];
+  const shift = (o) => { const r = { ...o }; KEYS.forEach((k) => { if (r[k]) r[k] = altCostume(r[k]); }); return r; };
+  const look = shift(def.look);
+  const alt = { ...def, id, look, gear: def.gear ? shift(def.gear) : null };
   ALL_W[id] = alt;
-  SPRITES[id] = new SpriteSheet(id, look, POSES, FB_POSES, POSES_F, POSES_B);
-  PORTRAITS[id] = renderPortrait(look, 0); PORTRAITS_SAD[id] = renderPortrait(look, -1); PORTRAITS_HAPPY[id] = renderPortrait(look, 1);
+  makePortraits(id, makeSheets(alt, look));
   return alt;
 }
 
@@ -7235,7 +8058,7 @@ const NET = {
   matchActs() {
     return {
       hi: (d, from) => this.onHello(d, from),
-      sel: (d) => { this.rsel = clamp(d.i | 0, 0, ROSTER.length - 1); this.rdone = netPick(d.d); if (this.rdone) BAKER.want(SPRITES[this.rdone], true); this.maybeGo(); },
+      sel: (d) => { this.rsel = clamp(d.i | 0, 0, ROSTER.length); this.rdone = netPick(d.d); if (this.rdone) BAKER.want(SPRITES[this.rdone], true); this.maybeGo(); },
       go: (d) => { if (this.role === 'guest' && G.state === 'ONLINE_SELECT') { this.startOnline(d); this.send('rdy', {}); } },
       rdy: () => { this.peerReady = true; },
       in: (d) => this.onInput(d),
@@ -7376,11 +8199,11 @@ const NET = {
     this.sendSel();
     SND.play('coin'); SND.cheer(0.5, 1);
   },
-  sendSel() { this.send('sel', { i: G.sel, d: G.selDone ? ROSTER[G.sel].id : null }); },
+  sendSel() { this.send('sel', { i: G.sel, d: G.selDone && selDef() ? selDef().id : null }); },
   maybeGo() {
     if (this.role !== 'host' || this.started || !G.selDone || !this.rdone || G.state !== 'ONLINE_SELECT') return;
     this.started = true;
-    const p = ROSTER[G.sel].id, c = this.rdone;
+    const p = selDef().id, c = this.rdone;
     const d = { p, c, v: pick([ALL_W[p].venue, ALL_W[c].venue]) };
     this.send('go', d);
     this.startOnline(d);
@@ -7601,8 +8424,8 @@ const NET = {
   drawRivalCursor(i, cx, cy) {
     if (i !== this.rsel) return;
     const col = this.rdone ? '#ff6060' : blink(4) ? '#ff6060' : '#ffffff';
-    pxFrame(ctx, cx + 19, cy - 3, 74, 74, col, 2);
-    drawTextO(ctx, this.role === 'guest' ? '1P' : '2P', cx + 86, cy + 4, '#ff6060', 1, 'right');
+    pxFrame(ctx, cx - 3, cy - 3, 74, 74, col, 2);
+    drawTextO(ctx, this.role === 'guest' ? '1P' : '2P', cx + 64, cy + 4, '#ff6060', 1, 'right');
   },
 };
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && NET.wantWake) NET.wake(true); });
@@ -7616,15 +8439,11 @@ UPD.ONLINE_LOBBY = () => {
 UPD.ONLINE_SELECT = (dt) => {
   if (INPUT.hit('pause')) { NET.reset(); setState('ATTRACT_TITLE'); return; }
   if (G.selDone) { G.selDone += dt; NET.maybeGo(); return; }
-  const col = G.sel % 4, row = Math.floor(G.sel / 4);
-  let moved = false;
-  if (INPUT.hit('left')) { G.sel = row * 4 + ((col + 3) % 4); moved = true; }
-  if (INPUT.hit('right')) { G.sel = row * 4 + ((col + 1) % 4); moved = true; }
-  if (INPUT.hit('up') || INPUT.hit('down')) { G.sel = ((row + 1) % 2) * 4 + col; moved = true; }
-  if (moved) { SND.play('select'); G.lastBezel = 0; NET.sendSel(); }
+  if (selMove()) { SND.play('select'); G.lastBezel = 0; NET.sendSel(); }
   if (INPUT.hit('start') || INPUT.hit('punch') || INPUT.hit('grab') || G.st > NET_SELECT_TIME) {
+    const d = selResolve();
     G.selDone = 0.001;
-    BAKER.want(SPRITES[ROSTER[G.sel].id], true);
+    BAKER.want(SPRITES[d.id], true); BAKER.want(SPRITES[d.id + '_gear']);
     SND.play('confirm'); SND.cheer(0.6, 1.2); FX.doFlash(0.6);
     NET.sendSel();
     NET.maybeGo();
@@ -7683,14 +8502,12 @@ DRAW.ONLINE_LOBBY = () => {
 };
 DRAW.ONLINE_SELECT = () => {
   DRAW.CHAR_SELECT();
-  // rival's status
-  panel(ctx, 8, 6, 112, 26, 'rgba(8,8,30,0.92)', '#ff6060', '#ffa0a0');
-  drawText(ctx, 'RIVAL', 64, 10, '#ff6060', 1, 'center');
-  drawText(ctx, NET.rdone ? 'READY!' : 'PICKING' + '.'.repeat(1 + (Math.floor(G.t * 3) % 3)), 64, 21, NET.rdone ? '#60ff80' : '#ffffff', 1, 'center');
-  panel(ctx, 8, 34, 112, 16, 'rgba(8,8,30,0.92)', '#3a3a8a', '#6070c0');
-  drawSignal(ctx, 116, 37);
-  drawText(ctx, 'LINK', 14, 39, '#a0b0ff', 1);
-  if (G.selDone && !NET.rdone && blink(2)) drawTextS(ctx, 'WAITING FOR YOUR RIVAL...', W / 2, 228, '#ffd040', 1, 'center');
+  // rival's status and the link quality, tucked into the header
+  panel(ctx, 4, 3, 112, 32, 'rgba(8,8,30,0.92)', '#ff6060', '#ffa0a0');
+  drawText(ctx, NET.rdone ? 'RIVAL READY!' : 'RIVAL PICKING' + '.'.repeat(1 + (Math.floor(G.t * 3) % 3)).padEnd(3, ' '), 10, 8, NET.rdone ? '#60ff80' : '#ffffff', 1);
+  drawSignal(ctx, 110, 20);
+  drawText(ctx, 'LINK', 10, 22, '#a0b0ff', 1);
+  if (G.selDone && !NET.rdone && blink(2)) drawTextS(ctx, 'WAITING FOR YOUR RIVAL...', W / 2, 272, '#ffd040', 1, 'center');
 };
 DRAW.ONLINE_RESULT = () => {
   netBackdrop();
