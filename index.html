@@ -335,12 +335,22 @@ const SND = {
   play(name, v = 1) {
     if (!this.ctx || this.muted) return;
     const fx = SFX[name];
-    if (fx) fx(this, v);
+    if (fx) { fx(this, v); this.duckCrowd(v); }
+  },
+  // the crowd steps back a little under every hit / effect so the action stays on top
+  duckCrowd(v = 1) {
+    if (!this.crowd) return;
+    const now = this.ctx.currentTime, g = this.crowd.bus.gain;
+    if (now - (this.crowd.duckAt || 0) < 0.05) return;
+    this.crowd.duckAt = now;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(CROWD_VOL * (1 - 0.35 * Math.min(1, v)), now, 0.015);
+    g.setTargetAtTime(CROWD_VOL, now + 0.12, 0.35);
   },
   // ---- crowd
   initCrowd() {
     const c = this.ctx;
-    const bus = c.createGain(); bus.gain.value = 1; bus.connect(this.master);
+    const bus = c.createGain(); bus.gain.value = CROWD_VOL; bus.connect(this.master);
     const mk = (type, f, Q) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = Q; return b; };
     // cheer / roar
     const s1 = c.createBufferSource(); s1.buffer = this.noise; s1.loop = true;
@@ -350,8 +360,8 @@ const SND = {
     const g3 = c.createGain(); g3.gain.value = 0.7; b3.connect(g3);
     b1.connect(cheerG); b2.connect(cheerG); g3.connect(cheerG);
     // amplitude wobble so it sounds like many voices
-    const lfo = c.createOscillator(); lfo.frequency.value = 0.37;
-    const lfoG = c.createGain(); lfoG.gain.value = 0.25;
+    const lfo = c.createOscillator(); lfo.frequency.value = 0.23;
+    const lfoG = c.createGain(); lfoG.gain.value = 0.1;
     const wob = c.createGain(); wob.gain.value = 1;
     lfo.connect(lfoG); lfoG.connect(wob.gain);
     cheerG.connect(wob); wob.connect(bus);
@@ -366,7 +376,7 @@ const SND = {
     tl.connect(tlg); tlg.connect(trem.gain);
     bb1.connect(booG); bb2.connect(booG); booG.connect(trem); trem.connect(bus);
     s1.start(); s2.start(0, 0.7); lfo.start(); tl.start();
-    this.crowd = { bus, cheerG, booG, level: 0, last: 0 };
+    this.crowd = { bus, cheerG, booG, b1, b2, level: 0, last: 0, mood: 1, moodV: 0, lullUntil: 0, nextShout: 0 };
   },
   // base crowd intensity 0..1 (call regularly)
   crowdLevel(v) {
@@ -374,23 +384,62 @@ const SND = {
     const now = this.ctx.currentTime;
     if (now - this.crowd.last < 0.15) return;
     this.crowd.last = now;
-    this.crowd.level = v;
-    if (this.crowd.swellUntil && now < this.crowd.swellUntil) return;
-    this.crowd.cheerG.gain.setTargetAtTime(0.05 + v * 0.22, now, 0.4);
+    const cr = this.crowd;
+    cr.level = v;
+    // the murmur drifts: a slow random walk, now and then a lull or a small stir
+    cr.moodV = clamp(cr.moodV * 0.9 + (Math.random() - 0.5) * 0.08 + (1 - cr.mood) * 0.03, -0.12, 0.12);
+    cr.mood = clamp(cr.mood + cr.moodV, 0.45, 1.35);
+    if (now > cr.lullUntil && Math.random() < 0.006) cr.lullUntil = now + 2 + Math.random() * 3;
+    if (Math.random() < 0.01 + v * 0.02) cr.mood = Math.min(1.35, cr.mood + 0.25);
+    const lull = now < cr.lullUntil ? 0.45 : 1;
+    // timbre moves too, so it never settles into one steady hiss
+    cr.b1.frequency.setTargetAtTime(850 + cr.mood * 260, now, 0.8);
+    cr.b2.frequency.setTargetAtTime(2100 + cr.mood * 500, now, 0.8);
+    // scattered single voices: a "whoo", a whistle, a shout
+    if (now > cr.nextShout && !this.muted) {
+      cr.nextShout = now + (2.5 + Math.random() * 6) / (0.4 + v);
+      if (Math.random() < 0.3 + v * 0.6) this.crowdVoice(v);
+    }
+    if (cr.swellUntil && now < cr.swellUntil) return;
+    cr.cheerG.gain.setTargetAtTime(this.bedLevel() * cr.mood * lull, now, 0.6);
+  },
+  bedLevel() { return 0.02 + this.crowd.level * 0.13; },
+  crowdVoice(v) {
+    const c = this.ctx, t = c.currentTime + Math.random() * 0.2, bus = this.crowd.bus;
+    const g = c.createGain(), o = c.createOscillator(), f = c.createBiquadFilter();
+    const vol = (0.012 + v * 0.02) * (0.6 + Math.random() * 0.6);
+    f.type = 'bandpass'; f.Q.value = 3;
+    const kind = Math.random();
+    if (kind < 0.4) { // whistle
+      o.type = 'sine'; f.frequency.value = 2400;
+      const f0 = 1700 + Math.random() * 900;
+      o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.25, t + 0.15);
+      o.frequency.linearRampToValueAtTime(f0 * 0.9, t + 0.5);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * 0.8, t + 0.04); g.gain.linearRampToValueAtTime(0, t + 0.55);
+    } else { // a voice: "whooo" / "hey"
+      o.type = 'sawtooth'; f.frequency.value = 700 + Math.random() * 500;
+      const f0 = 180 + Math.random() * 160, d = kind < 0.75 ? 0.7 : 0.22;
+      o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * (kind < 0.75 ? 1.5 : 1.1), t + d * 0.6);
+      o.frequency.linearRampToValueAtTime(f0 * 1.1, t + d);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.05); g.gain.linearRampToValueAtTime(0, t + d);
+    }
+    o.connect(f); f.connect(g); g.connect(bus); if (this.revSend) g.connect(this.revSend);
+    o.start(t); o.stop(t + 0.8);
   },
   cheer(amount = 1, dur = 1.4) {
     if (!this.crowd) return;
     const now = this.ctx.currentTime, g = this.crowd.cheerG.gain;
+    amount = Math.min(1, amount);
     g.cancelScheduledValues(now);
-    g.setTargetAtTime(0.18 + 0.5 * amount, now, 0.06);
-    g.setTargetAtTime(0.05 + this.crowd.level * 0.22, now + dur, 0.6);
-    this.crowd.swellUntil = now + dur + 0.3;
+    g.setTargetAtTime(0.06 + 0.3 * amount, now, 0.12); // swells in, not a wall
+    g.setTargetAtTime(this.bedLevel() * this.crowd.mood, now + dur * (0.7 + Math.random() * 0.4), 0.7);
+    this.crowd.swellUntil = now + dur + 0.6;
   },
   boo(amount = 1, dur = 1.6) {
     if (!this.crowd) return;
     const now = this.ctx.currentTime, g = this.crowd.booG.gain;
     g.cancelScheduledValues(now);
-    g.setTargetAtTime(0.5 * amount, now, 0.15);
+    g.setTargetAtTime(0.32 * Math.min(1, amount), now, 0.15);
     g.setTargetAtTime(0, now + dur, 0.5);
   },
   crowdSilence() {
@@ -412,8 +461,8 @@ const SND = {
     g.cancelScheduledValues(now); b.cancelScheduledValues(now);
     g.setTargetAtTime(0.0, now + 0.05, 0.035); b.setTargetAtTime(0.0, now, 0.035);
     // ... silence ... then the eruption
-    g.setTargetAtTime(0.98, now + 0.66, 0.05);
-    g.setTargetAtTime(0.05 + this.crowd.level * 0.22, now + 2.9, 0.7);
+    g.setTargetAtTime(0.5, now + 0.66, 0.06);
+    g.setTargetAtTime(this.bedLevel(), now + 2.9, 0.7);
     this.crowd.swellUntil = now + 3.3;
     // pull the music right down for the beat of silence
     if (this.musBus) { const m = this.musBus.gain; m.cancelScheduledValues(now); m.setTargetAtTime(0.03, now, 0.04); m.setTargetAtTime(0.34 * this.duck, now + 0.7, 0.25); }
@@ -512,13 +561,18 @@ const SND = {
     const end = t + 0.1;
     src.stop(end); vib.stop(end); ns.stop(end);
   },
-  clap(when = 0) { // one crowd clap (for chants)
-    this.nz(0.07, 0.35, 'bandpass', 1400, 900, 0.8, when);
-    this.nz(0.05, 0.22, 'highpass', 3000, 3000, 0.5, when + 0.012);
+  clap(when = 0) { // one crowd clap: a handful of hands, never quite together
+    for (let i = 0; i < 4; i++) {
+      const dt = when + Math.random() * 0.045, f = 1100 + Math.random() * 700;
+      this.nz(0.05, 0.08 + Math.random() * 0.05, 'bandpass', f, f * 0.7, 0.9, dt);
+    }
+    this.nz(0.04, 0.05, 'highpass', 3200, 3200, 0.5, when + 0.02);
   },
 };
 
 // formant targets for the arcade voice: [F1, F2, F3, buzz level]
+// overall crowd level against the effects (0.9) and music (0.34) buses
+const CROWD_VOL = 0.75;
 const VOICE_PH = {
   AA: [730, 1090, 2440, 1], AE: [660, 1720, 2410, 1], AH: [640, 1190, 2390, 1], AO: [570, 840, 2410, 1],
   EH: [530, 1840, 2480, 1], IH: [390, 1990, 2550, 0.95], IY: [280, 2250, 2900, 0.9], UW: [310, 870, 2240, 0.9],
@@ -3891,8 +3945,14 @@ class Match {
     const base = 0.2 + (1 - lowHp) * 0.4;
     SND.crowdLevel(clamp(Math.max(base, this.excite), 0, 1));
     if ((this.p.momFull() || this.c.momFull()) && this.phase === 'MATCH_ACTIVE') {
+      // the chant comes in phrases: 6-9 claps, picking up speed, then the crowd rests
       this.clapT = (this.clapT || 0) - dt;
-      if (this.clapT <= 0) { this.clapT = 0.42; SND.clap(); }
+      if (this.clapT <= 0) {
+        if (!this.clapN) this.clapN = 6 + Math.floor(Math.random() * 4);
+        this.clapN--;
+        SND.clap();
+        this.clapT = this.clapN ? 0.5 - (8 - this.clapN) * 0.012 + Math.random() * 0.04 : 2.5 + Math.random() * 3;
+      }
     }
     // ghost hp bars
     this.wrestlers.forEach((w) => { if (w.ghost > w.hp) w.ghost = Math.max(w.hp, w.ghost - dt * 18); else w.ghost = w.hp; });
