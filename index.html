@@ -2867,8 +2867,26 @@ const CAM = {
 };
 // world distances tuned for the previous (smaller) ring are multiplied by WS
 const WS = 1.32;
+// ------------------------------------------------------------------------------
+// LOCAL PLAYER. The simulation is world-space; each client renders it from its own
+// camera around its own wrestler: match.p on the host / in solo play, match.c on an
+// online guest. Camera framing, HUD and hints all go through localW / remoteW.
+// ------------------------------------------------------------------------------
+let LOCAL_SIDE = 0;
+const localW = (m) => (LOCAL_SIDE ? m.c : m.p);
+const remoteW = (m) => (LOCAL_SIDE ? m.p : m.c);
+// Online host: sounds / effects triggered by the simulation are recorded (NET mirrors
+// them to the guest). localOnly: this client only (camera whooshes, own UI);
+// forSide(w): only on the screen of the player who controls w.
+const NETREC = { on: false, local: 0, remote: 0, depth: 0 };
+function localOnly(fn) { NETREC.local++; try { return fn(); } finally { NETREC.local--; } }
+function forSide(w, fn) {
+  if (!NETREC.on) return fn();
+  if (w.side === LOCAL_SIDE) return localOnly(fn);
+  NETREC.remote++; try { return fn(); } finally { NETREC.remote--; }
+}
 function camSet(a) { CAM.cos = Math.cos(a * DEG); CAM.sin = Math.sin(a * DEG); }
-function camReset() { CAM.ang = CAM.from = CAM.to = 0; CAM.t = 1; CAM.cool = 0; camSet(0); CAM.zoom = 1; CAM.zoomT = 0; CAM.shakeT = 0; CAM.fx = CAM.fz = 0; }
+function camReset(ang = 0) { CAM.ang = CAM.from = CAM.to = ang; CAM.t = 1; CAM.cool = 0; camSet(ang); CAM.zoom = 1; CAM.zoomT = 0; CAM.shakeT = 0; CAM.fx = CAM.fz = 0; }
 const toCam = (x, z) => [x * CAM.cos - z * CAM.sin, x * CAM.sin + z * CAM.cos];
 const fromCam = (rx, rz) => [rx * CAM.cos + rz * CAM.sin, -rx * CAM.sin + rz * CAM.cos];
 const toCamA = (x, z, a) => { const c = Math.cos(a * DEG), s = Math.sin(a * DEG); return [x * c - z * s, x * s + z * c]; };
@@ -2924,13 +2942,13 @@ function camRotateTo(target) {
   CAM.from = CAM.ang; CAM.to = CAM.ang + d; CAM.t = 0;
   CAM.dur = Math.abs(d) > 100 ? 0.5 : 0.32;
   CAM.cool = 1.6;
-  SND.play('whoosh', 0.35);
+  localOnly(() => SND.play('whoosh', 0.35)); // this client's camera only
   return true;
 }
 function camRotate(dir) { return camRotateTo(CAM.ang + dir * 90); }
 // how good a ring angle is for the current action (higher = better)
 function camScoreAt(ang, m) {
-  const p = m.p, c = m.c;
+  const p = localW(m), c = remoteW(m); // this client's wrestler wants the foreground
   const P = toCamA(p.x, p.z, ang), C = toCamA(c.x, c.z, ang);
   let s = clamp((P[1] - C[1]) / 50, -2, 2) * 1.5; // the player's wrestler in the foreground
   [p, c].forEach((w) => {
@@ -3004,6 +3022,7 @@ function shake(mag, dur = 0.25, dx = 0, dy = 1) {
   const l = Math.hypot(dx, dy) || 1; CAM.sdx = dx / l; CAM.sdy = dy / l;
 }
 function zoomPulse(x, y, amt = 0.25, dur = 0.9) { CAM.zx = x; CAM.zy = y; CAM.zoomAmt = amt; CAM.zoomT = CAM.zoomDur = dur; }
+function zoomPulseW(x, z, y, amt, dur) { const s = proj(x, z, y); zoomPulse(s[0], s[1], amt, dur); }
 
 // =====================================================================
 //  EFFECTS: particles, popups, banners, hit-stop, flashes
@@ -3136,7 +3155,7 @@ class Wrestler {
       this.finReadyShown = true;
       FX.popup('FINISHER READY!', this.x, this.z, this.y + 70 * HK, '#40ffff', 1, 1.4);
       SND.play('powerup');
-      if (this.human) FX.banner('FINISHER READY!', { s: 2, y: 150, col: '#40ffff', dur: 1.2, id: 'fr' });
+      if (this.human) forSide(this, () => FX.banner('FINISHER READY!', { s: 2, y: 150, col: '#40ffff', dur: 1.2, id: 'fr' }));
       SND.cheer(0.6, 1.2);
     }
   }
@@ -3688,13 +3707,17 @@ class Referee {
       const spots = [];
       [1, -1].forEach((sd) => [118, 80].forEach((r) => spots.push([mx - az * sd * r, mz + ax * sd * r])));
       [1, -1].forEach((sd) => spots.push([mx + ax * sd * (half + 95), mz + az * sd * (half + 95)]));
-      const wc = inR.map((w) => toCam(w.x, w.z));
+      // online, both players' cameras count: never block either view
+      const angs = m.online ? [CAM.ang, NET.remoteAng] : [CAM.ang];
       spots.forEach(([sx, sz]) => {
         const tx2 = clamp(sx, -L, L), tz2 = clamp(sz, -L, L);
-        const rc = toCam(tx2, tz2);
-        let sc = -rc[1] * 0.02 - Math.hypot(tx2 - this.x, tz2 - this.z) * 0.004;
-        // never stand between the camera and the wrestlers
-        wc.forEach((q) => { if (rc[1] > q[1] - 10 && Math.abs(rc[0] - q[0]) < 70) sc -= 2.5; });
+        let sc = -Math.hypot(tx2 - this.x, tz2 - this.z) * 0.004;
+        angs.forEach((ang) => {
+          const rc = toCamA(tx2, tz2, ang);
+          sc -= (rc[1] * 0.02) / angs.length;
+          // never stand between the camera and the wrestlers
+          inR.forEach((w) => { const q = toCamA(w.x, w.z, ang); if (rc[1] > q[1] - 10 && Math.abs(rc[0] - q[0]) < 70) sc -= 2.5; });
+        });
         [p, c].forEach((w) => { if (w.inRing()) { const d = Math.hypot(w.x - tx2, w.z - tz2); if (d < 84) sc -= (84 - d) * 0.05; } });
         lanes.forEach((w) => { const d = w.state === 'REBOUND' ? [w.sub.ndx, w.sub.ndz] : w.runDir(); const vx = tx2 - w.x, vz = tz2 - w.z; if (Math.abs(-vx * d[1] + vz * d[0]) < 60) sc -= 2; });
         cands.push({ tx: tx2, tz: tz2, sc });
@@ -3757,14 +3780,17 @@ class Match {
   constructor(pDef, cDef, opt) {
     this.opt = opt;
     this.idx = opt.idx || 0;
-    this.lvl = opt.demo ? 0.5 : clamp(this.idx / 7, 0, 1);
+    this.online = !!opt.online;
+    this.lvl = opt.demo || this.online ? 0.5 : clamp(this.idx / 7, 0, 1);
     this.demo = !!opt.demo;
     this.p = new Wrestler(pDef, 0);
     this.c = new Wrestler(cDef, 1);
     this.p.opp = this.c; this.c.opp = this.p;
     this.p.human = !this.demo;
     if (this.demo) this.p.ai = new AI(this.p, this, 0.5);
-    this.c.ai = new AI(this.c, this, this.lvl);
+    // online: player 2 is a person too, driven by the input the guest sends
+    if (this.online) this.c.human = true;
+    else this.c.ai = new AI(this.c, this, this.lvl);
     this.ref = new Referee();
     this.time = 0; this.phase = 'ENTRANCE'; this.pt = 0;
     this.grapple = null; this.scripts = []; this.pin = null; this.sub = null;
@@ -3782,7 +3808,7 @@ class Match {
     this.setupEntrance();
   }
   get wrestlers() { return [this.p, this.c]; }
-  addScore(w, v) { if (w === this.p && !this.demo) { this.scoreGained += v; G.score += v; } }
+  addScore(w, v) { if (w === this.p && !this.demo && !this.online) { this.scoreGained += v; G.score += v; } }
   // -------------------------------------------------------- entrance
   setupEntrance() {
     camReset();
@@ -3846,6 +3872,7 @@ class Match {
     if (this.p.human) this.p.inp = playerInput();
     if (this.p.ai) this.p.ai.update(dt);
     if (this.c.ai) this.c.ai.update(dt);
+    else if (this.online) this.c.inp = NET.takeInput(); // the guest's controller
     if (this.phase === 'MATCH_END') { this.p.inp = blankInput(); this.c.inp = blankInput(); }
     if (this.grapple) this.updateGrapple(dt);
     this.p.update(dt, this); this.c.update(dt, this);
@@ -3994,8 +4021,7 @@ class Match {
     else SND.cheer(0.4 + amt * 0.6, 1.3);
   }
   finisherFx(att, def, name) {
-    const s = proj(def.x, def.z, def.y + 30 * HK);
-    zoomPulse(s[0], s[1], 0.28, 1.0);
+    zoomPulseW(def.x, def.z, def.y + 30 * HK, 0.28, 1.0);
     FX.doFlash(0.9); FX.slow = 0.5;
     FX.banner('FINISHER!', { s: 4, col: '#ff4040', dur: 1.3, y: 170, id: 'fin', chrome: true, sub: name || '', subCol: '#ffffff' });
     SND.play('finisher'); SND.play('slam', 1.2);
@@ -4124,13 +4150,13 @@ class Match {
     a.setState('GRAPPLE_LOCK'); b.setState('GRAPPLE_LOCK');
     if (a.weapon) this.dropWeapon(a);
     if (b.weapon) this.dropWeapon(b);
+    const both = a.human && b.human; // online: two people fight over the same meter
     const human = a.human ? a : b.human ? b : null;
     const other = human ? (human === a ? b : a) : null;
-    const tec = human ? human.def.stats.tec : 5;
-    const oppTec = other ? other.def.stats.tec : 5;
-    const zoneW = clamp(0.11 + tec * 0.018 - oppTec * 0.004 - this.lvl * 0.02, 0.1, 0.32);
+    const zw = (w) => clamp(0.11 + w.def.stats.tec * 0.018 - w.opp.def.stats.tec * 0.004 - this.lvl * 0.02, 0.1, 0.32);
+    const zoneW = human ? zw(human) : 0.2;
     this.grapple = {
-      a, b, t: 0, human, cur: Math.random(), dir: chance(0.5) ? 1 : -1,
+      a, b, t: 0, human, both, cur: Math.random(), dir: chance(0.5) ? 1 : -1, zws: [zw(this.p), zw(this.c)],
       speed: 1.05 + this.lvl * 0.55, zoneC: rand(0.25, 0.75), zoneW, ticks: 0,
       aiT: { [a.side]: rand(0.75, 1.6) - this.lvl * 0.25, [b.side]: rand(0.75, 1.6) - this.lvl * 0.25 },
       flash: 0, result: null, swivel, depth,
@@ -4152,7 +4178,28 @@ class Match {
     if (g.cur < 0) { g.cur = -g.cur; g.dir = 1; }
     const inZone = Math.abs(g.cur - g.zoneC) <= g.zoneW / 2;
     if (Math.floor(g.t / 0.16) !== Math.floor((g.t - dt) / 0.16)) SND.play('tick', inZone ? 1 : 0);
-    if (g.human) {
+    if (g.both) {
+      // two people on the meter: the first to commit decides it. Inside your own sweet
+      // spot you take the hold; outside it, your opponent turns it around on you. Both on
+      // the same frame: whoever was closer to the centre.
+      const pressed = [g.a, g.b].filter((w) => w.inp.z || w.inp.x || w.inp.c);
+      if (pressed.length) {
+        const off = (w) => Math.abs(g.cur - g.zoneC) - g.zws[w.side] / 2;
+        const h = pressed.sort((u, v) => off(u) - off(v))[0], i = h.inp, o = h.opp;
+        const choice = i.c ? 'heavy' : i.x ? 'whip' : 'light';
+        this.grapple = null;
+        if (off(h) <= 0) {
+          const perfect = Math.abs(g.cur - g.zoneC) < g.zws[h.side] * 0.2;
+          if (perfect) { FX.popup('PERFECT!', h.x, h.z, h.y + 86 * HK, '#ffff60', 1); SND.play('perfect'); h.addMom(4, 'perfect'); }
+          this.resolveGrapple(h, o, choice, perfect);
+        } else {
+          FX.popup('COUNTER!', o.x, o.z, o.y + 86 * HK, '#ff6060', 1);
+          SND.play('counter');
+          this.resolveGrapple(o, h, 'light', false);
+        }
+        return;
+      }
+    } else if (g.human) {
       const h = g.human, i = h.inp, o = h.opp;
       if (i.z || i.x || i.c) {
         const choice = i.c ? 'heavy' : i.x ? 'whip' : 'light';
@@ -4503,6 +4550,12 @@ class Match {
         apos = [Cd[0] - u[0] * chestA * 0.7, Cd[1] - u[1] * chestA * 0.7]; ahead = [u[0], u[1]]; apose = 'coverHook'; dpose = 'lieHooked';
       }
       ref = [Cd[0] + v[0] * 60 - u[0] * 34, Cd[1] + v[1] * 60 - u[1] * 34];
+    }
+    // online the two cameras face each other, so "behind" is in front for one of them:
+    // the referee kneels beside the cover instead, square to both views
+    if (this.online) {
+      if (depth) ref = [Cd[0] + v[0] * 74, Cd[1] + v[1] * 74];
+      else ref = variant === 'press' ? [Cd[0] - u[0] * 74, Cd[1] - u[1] * 74] : [d.x + u[0] * 96, d.z + u[1] * 96];
     }
     a.x = clamp(apos[0], -L, L); a.z = clamp(apos[1], -L, L);
     a.setHead(ahead[0], ahead[1]);
@@ -5793,16 +5846,24 @@ function drawHUD(ctx, m, t) {
     momBar(ctx, bx, 28, 160, 5, w.mom, !left, t);
     const lbl = w.mom >= 100 ? 'FINISHER READY!' : w.thunderT > 0 ? 'THUNDER-UP!' : 'CROWD MOMENTUM';
     drawText(ctx, lbl, left ? bx : bx + 160, 37, w.mom >= 100 ? (Math.floor(t * 8) % 2 ? '#ffd040' : '#40ffff') : '#7080c0', 1, left ? 'left' : 'right');
-    drawText(ctx, left ? (m.demo ? 'CPU' : '1P') : 'CPU', left ? bx + 132 : bx + 28, 5, left ? '#ffd040' : '#ff6060', 1, left ? 'left' : 'right');
+    const tag = m.online ? (w.side ? '2P' : '1P') : left ? (m.demo ? 'CPU' : '1P') : 'CPU';
+    drawText(ctx, tag, left ? bx + 132 : bx + 28, 5, left ? '#ffd040' : '#ff6060', 1, left ? 'left' : 'right');
   };
-  side(m.p, true); side(m.c, false);
+  // your own wrestler is always on the left (online: the guest sees player 2 there)
+  side(localW(m), true); side(remoteW(m), false);
   // clock & match number
   drawTextS(ctx, fmtTime(m.time), VW / 2, 4, '#ffffff', 2, 'center');
-  const label = m.demo ? 'DEMO' : G.round === 7 ? 'TITLE' : 'MATCH ' + (G.round + 1);
-  drawText(ctx, label, VW / 2, 22, G.round === 7 && !m.demo ? '#ffd040' : '#a0b0ff', 1, 'center');
-  // score row
-  drawText(ctx, '1P ' + pad(G.score, 8), 4, 49, '#ffffff', 1);
-  drawText(ctx, 'HI ' + pad(Math.max(G.hiScore, G.score), 8), VW - 4, 49, '#ffd040', 1, 'right');
+  const label = m.online ? 'ONLINE' : m.demo ? 'DEMO' : G.round === 7 ? 'TITLE' : 'MATCH ' + (G.round + 1);
+  drawText(ctx, label, VW / 2, 22, m.online ? '#40ffff' : G.round === 7 && !m.demo ? '#ffd040' : '#a0b0ff', 1, 'center');
+  // score row (online: link quality instead)
+  if (m.online) {
+    drawText(ctx, LOCAL_SIDE ? 'GUEST' : 'HOST', 4, 49, '#ffffff', 1);
+    const pg = NET.pingMs;
+    drawText(ctx, pg == null ? 'PING --' : 'PING ' + Math.round(pg) + 'MS', VW - 4, 49, pg == null || pg < 120 ? '#60ff80' : pg < 220 ? '#ffd040' : '#ff6060', 1, 'right');
+  } else {
+    drawText(ctx, '1P ' + pad(G.score, 8), 4, 49, '#ffffff', 1);
+    drawText(ctx, 'HI ' + pad(Math.max(G.hiScore, G.score), 8), VW - 4, 49, '#ffd040', 1, 'right');
+  }
   const venue = m.opt.venue || '';
   drawText(ctx, venue, VW / 2, 49, '#60e0ff', 1, 'center');
   // count-out
@@ -5815,8 +5876,9 @@ function drawHUD(ctx, m, t) {
   // grapple tension bar
   if (m.grapple) drawTensionBar(ctx, m.grapple, t);
   // kick-out / escape bars
-  if (m.pin && m.pin.bar && m.ref.data.arrived) drawRhythmBar(ctx, m.pin.bar, 'KICK OUT!', t);
-  m.scripts.forEach((sc) => { if (sc.subInfo && sc.subInfo.bar && sc.subInfo.started && !sc.subEsc && sc.t < sc.mv.sub[1]) drawRhythmBar(ctx, sc.subInfo.bar, 'ESCAPE THE HOLD!', t); });
+  // (only on the screen of the player who is pinned / in the hold)
+  if (m.pin && m.pin.bar && m.pin.d === localW(m) && m.ref.data.arrived) drawRhythmBar(ctx, m.pin.bar, 'KICK OUT!', t);
+  m.scripts.forEach((sc) => { if (sc.d === localW(m) && sc.subInfo && sc.subInfo.bar && sc.subInfo.started && !sc.subEsc && sc.t < sc.mv.sub[1]) drawRhythmBar(ctx, sc.subInfo.bar, 'ESCAPE THE HOLD!', t); });
   // bottom panel
   pxRect(ctx, 0, H - 30, VW, 30, 'rgba(4,4,16,0.9)');
   pxRect(ctx, 0, H - 31, VW, 1, '#4a5cff');
@@ -5825,7 +5887,7 @@ function drawHUD(ctx, m, t) {
     if (Math.floor(t * 2) % 2) drawTextS(ctx, KEYTXT('DEMO PLAY - PRESS ENTER TO INSERT COIN', 'DEMO PLAY - TAP START TO INSERT COIN'), VW / 2, H - 20, '#ffd040', 1, 'center');
   } else {
     let hint = KEYTXT('Z PUNCH  X KICK  C GRAPPLE/PIN  SHIFT+DIR RUN', 'Z PUNCH  X KICK  C GRAPPLE/PIN  RUN+STICK SPRINT');
-    const p = m.p, o = m.c;
+    const p = localW(m), o = remoteW(m);
     if (!p.inRing()) hint = p.weapon ? 'Z SWING WEAPON  X DROP IT  WALK INTO RING TO ENTER' : 'Z GRAB WEAPON  WALK INTO THE APRON TO RE-ENTER';
     else if (p.state === 'TURNBUCKLE_CLIMB') hint = 'Z / X / C  -  DIVE OFF THE TOP!';
     else if (p.momFull()) hint = p.def.finType === 'ground' ? 'FINISHER: PRESS C NEAR A DOWNED FOE!' : p.def.finType === 'running' ? 'FINISHER: RUN + Z/X ATTACK!' : 'FINISHER: WIN A LOCK-UP WITH C!';
@@ -5845,18 +5907,20 @@ function drawTensionBar(ctx, g, t) {
   const x = Math.round(clamp(P[0] - bw / 2, 4, VW - bw - 4)), y = Math.round(clamp(P[1] - 20, 74, H - 80));
   pxRect(ctx, x - 4, y - 13, bw + 8, bh + 29, 'rgba(0,0,10,0.85)');
   pxFrame(ctx, x - 4, y - 13, bw + 8, bh + 29, '#ffd040');
-  drawText(ctx, g.human ? 'LOCK-UP!' : 'LOCK-UP', x + bw / 2, y - 10, '#ffd040', 1, 'center');
+  const me = G.match && G.match.online ? localW(G.match) : g.human;
+  const zoneW = g.both && me ? g.zws[me.side] : g.zoneW;
+  drawText(ctx, g.both ? 'LOCK-UP!  BEAT HIM TO IT!' : g.human ? 'LOCK-UP!' : 'LOCK-UP', x + bw / 2, y - 10, '#ffd040', 1, 'center');
   pxRect(ctx, x, y, bw, bh, '#202040');
-  const zx = x + Math.round((g.zoneC - g.zoneW / 2) * bw), zw = Math.round(g.zoneW * bw);
-  if (g.human) {
+  const zx = x + Math.round((g.zoneC - zoneW / 2) * bw), zw = Math.round(zoneW * bw);
+  if (me) {
     pxRect(ctx, zx, y, zw, bh, Math.floor(t * 10) % 2 ? '#30d040' : '#50ff60');
     pxRect(ctx, x + Math.round(g.zoneC * bw) - 1, y, 2, bh, '#ffff80');
   } else pxRect(ctx, zx, y, zw, bh, '#506050');
   const cx = x + Math.round(g.cur * bw);
   pxRect(ctx, cx - 2, y - 3, 4, bh + 6, '#000');
   pxRect(ctx, cx - 1, y - 2, 2, bh + 4, '#ffffff');
-  if (g.human) {
-    const fin = g.human.momFull() && g.human.def.finType === 'grapple';
+  if (me) {
+    const fin = me.momFull() && me.def.finType === 'grapple';
     drawText(ctx, 'Z SLAM  X WHIP  C ' + (fin ? 'FINISHER' : 'HEAVY'), x + bw / 2, y + bh + 4, fin ? '#40ffff' : '#ffffff', 1, 'center');
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -5905,7 +5969,7 @@ const G = {
   pdef: null, ladder: [], round: 0, continues: 0, totalTime: 0, regional: false,
   match: null, paused: false, wide: false, attract: 'title', at: 0, demo: null,
   scores: [], times: [], name: [0, 0, 0], namePos: 0, entry: null, tally: null,
-  contT: 10, confetti: [], champ: false, lastBezel: 0, mapT: 0,
+  contT: 10, confetti: [], champ: false, lastBezel: 0, mapT: 0, menu: 0,
 };
 const NAME_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.!?- ';
 
@@ -5940,7 +6004,7 @@ function setState(s) {
   G.state = s; G.st = 0;
   // bake the next fight's wrestlers in the background while the map / tale of the tape is up
   if (s === 'MAP_INTERMISSION' && G.pdef) { BAKER.want(SPRITES[G.ladder[G.round]], true); BAKER.want(SPRITES[G.pdef.id], true); BAKER.want(SPRITES.ref); }
-  if (s === 'ATTRACT_TITLE') { G.attract = 'title'; G.at = 0; G.demo = null; G.match = null; MUSIC.play('title'); SND.crowdSilence(); }
+  if (s === 'ATTRACT_TITLE') { G.attract = 'title'; G.at = 0; G.demo = null; G.match = null; LOCAL_SIDE = 0; NET.reset(); camReset(); MUSIC.play('title'); SND.crowdSilence(); }
   if (s === 'CHAR_SELECT') { G.selDone = 0; MUSIC.play('select'); SND.crowdSilence(); }
   if (s === 'MAP_INTERMISSION') { G.mapT = 0; MUSIC.play('select'); SND.crowdSilence(); }
   if (s === 'CONTINUE_SCREEN') { G.contT = 10; G.lastSec = 10; MUSIC.stop(); SND.crowdSilence(); }
@@ -5994,6 +6058,7 @@ function startDemo() {
 // ------------------------------------------------------------- update
 function update(dt) {
   G.t += dt; G.st += dt;
+  NET.tick();
   if (INPUT.hit('mute')) SND.toggleMute();
   if (INPUT.hit('frame')) { setWide(!G.wide); SND.play('select'); }
   MUSIC.update();
@@ -6011,7 +6076,10 @@ const UPD = {
       if (INPUT.hit('punch') || INPUT.hit('kick') || INPUT.hit('grab') || G.at > 32 || (G.demo.result && G.demo.pt > 3)) { G.attract = 'title'; G.at = 0; G.demo = null; FX.reset(); MUSIC.play('title'); SND.crowdSilence(); camReset(); }
       return;
     }
-    if (INPUT.hit('start')) { insertCoin(); return; }
+    if (G.attract === 'title') {
+      if (INPUT.hit('left') || INPUT.hit('right') || INPUT.hit('up') || INPUT.hit('down')) { G.menu = 1 - G.menu; G.at = 0; SND.play('select'); }
+      if (INPUT.hit('start') || INPUT.hit('punch')) { if (G.menu === 1) NET.quickMatch(); else insertCoin(); return; }
+    } else if (INPUT.hit('start')) { insertCoin(); return; }
     if (G.attract === 'title' && G.at > 16) { G.attract = 'scores'; G.at = 0; pickDemo(); }
     else if (G.attract === 'scores' && (G.at > 7 || INPUT.anyAction())) {
       if (G.at > 7) { G.attract = 'demo'; G.at = 0; startDemo(); } else { G.attract = 'title'; G.at = 0; }
@@ -6047,6 +6115,7 @@ const UPD = {
   },
   MATCH(dt) {
     const m = G.match;
+    if (m.online) { NET.matchStep(dt, m); return; } // no pausing a live match against a person
     if (INPUT.hit('pause') && m.phase !== 'MATCH_END') { G.paused = !G.paused; SND.setDuck(G.paused ? 0.3 : 1); SND.play('select'); }
     if (G.paused) return;
     if (m.phase === 'ENTRANCE' && (INPUT.hit('start') || INPUT.hit('punch')) && m.entrance.t > 0.4) m.skipEntrance();
@@ -6103,20 +6172,13 @@ const UPD = {
 function canvasTap(gx, gy) {
   const st = G.state, x = gx - (fullView() ? 0 : (VW - W) / 2), y = gy;
   if (isMatchState(st)) { if (G.paused) INPUT.tap('pause'); return; }
-  if (st === 'ATTRACT_TITLE') { INPUT.tap('start'); return; }
-  if (st === 'CHAR_SELECT') {
-    if (G.selDone) return;
-    // tap a wrestler to look at him, tap him again (or the big picture) to pick him
-    for (let i = 0; i < ROSTER.length; i++) {
-      const cx = 16 + (i % 4) * 112 + 22, cy = 44 + Math.floor(i / 4) * 96;
-      if (x >= cx - 6 && x <= cx + 74 && y >= cy - 4 && y <= cy + 84) {
-        if (G.sel === i) INPUT.tap('start'); else { G.sel = i; G.st = Math.min(G.st, 20); SND.play('select'); G.lastBezel = 0; }
-        return;
-      }
-    }
-    if (y > 240 && y < 510 && x < 200) INPUT.tap('start');
-    return;
+  if (st === 'ATTRACT_TITLE') {
+    if (G.attract === 'title' && y >= TITLE_MENU_Y - 4 && y <= TITLE_MENU_Y + 26) G.menu = x < W / 2 ? 0 : 1;
+    INPUT.tap('start'); return;
   }
+  if (st === 'ONLINE_SELECT') { if (!G.selDone) selectTap(x, y); return; }
+  if (NET.canvasTap(st, x, y)) return;
+  if (st === 'CHAR_SELECT') { if (!G.selDone) selectTap(x, y); return; }
   if (st === 'NAME_ENTRY') {
     for (let i = 0; i < 3; i++) {
       const sx = W / 2 - 90 + i * 70;
@@ -6125,6 +6187,17 @@ function canvasTap(gx, gy) {
     return;
   }
   INPUT.tap('start'); // map, continue, game over, credits, high scores
+}
+// tap a wrestler to look at him, tap him again (or the big picture) to pick him
+function selectTap(x, y) {
+  for (let i = 0; i < ROSTER.length; i++) {
+    const cx = 16 + (i % 4) * 112 + 22, cy = 44 + Math.floor(i / 4) * 96;
+    if (x >= cx - 6 && x <= cx + 74 && y >= cy - 4 && y <= cy + 84) {
+      if (G.sel === i) INPUT.tap('start'); else { G.sel = i; G.st = Math.min(G.st, 20); SND.play('select'); G.lastBezel = 0; if (G.state === 'ONLINE_SELECT') NET.sendSel(); }
+      return;
+    }
+  }
+  if (y > 240 && y < 510 && x < 200) INPUT.tap('start');
 }
 function finishName() {
   const name = G.name.map((i) => NAME_CHARS[i]).join('').trim() || 'AAA';
@@ -6245,6 +6318,17 @@ function statBar(x, y, label, v, col) {
     if (i < v) pxRect(ctx, x + 26 + i * 9, y, 7, 1, tint(col, 0.5));
   }
 }
+// ARCADE MODE / ONLINE QUICK MATCH (arrows + ENTER, or tap a button)
+const TITLE_MENU_Y = 424;
+function drawTitleMenu() {
+  const y = TITLE_MENU_Y, items = ['ARCADE MODE', 'ONLINE QUICK MATCH'];
+  items.forEach((t, i) => {
+    const x = i ? 248 : 30, w = 202, on = G.menu === i;
+    panel(ctx, x, y, w, 22, on ? 'rgba(40,40,120,0.95)' : 'rgba(6,6,24,0.85)', on ? (blink(4) ? '#ffd040' : '#ffffff') : '#3a3a8a', on ? '#ffe890' : '#6070c0');
+    drawTextS(ctx, (on ? '> ' : '') + t, x + w / 2, y + 8, on ? '#ffd040' : '#a0b0ff', 1, 'center');
+  });
+  if (blink(2)) drawText(ctx, KEYTXT('ARROWS + ENTER TO CHOOSE', 'TAP A MODE TO START'), W / 2, y + 26, '#ffffff', 1, 'center');
+}
 function drawLegend(x, y, w) {
   panel(ctx, x, y, w, 166, 'rgba(6,6,24,0.88)', '#4a5cff', '#9fb0ff');
   drawTextS(ctx, 'CONTROLS', x + w / 2, y + 8, '#ffd040', 1, 'center');
@@ -6297,8 +6381,8 @@ const DRAW = {
     const yr = chromeText("'89", 5, '#ffffff', '#40e0ff', '#1030a0');
     ctx.drawImage(yr, Math.round(W / 2 - yr.width / 2), 92 + bob);
     drawTextO(ctx, 'SWA WORLD HEAVYWEIGHT CHAMPIONSHIP', W / 2, 142, '#ffd040', 1, 'center');
-    if (blink(2)) drawTextO(ctx, KEYTXT('PRESS ENTER / SPACE - INSERT COIN', 'TAP START - INSERT COIN'), W / 2, 430, '#ffffff', 1, 'center');
-    drawLegend(30, 444, 420);
+    drawTitleMenu();
+    drawLegend(30, 458, 420);
     drawText(ctx, 'CREDIT ' + G.credits, W - 8, H - 12, '#ffffff', 1, 'right');
     drawText(ctx, '(C)1989 SWA ENTERTAINMENT', 8, H - 12, '#8090c0');
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -6311,7 +6395,8 @@ const DRAW = {
     for (let y = -24 + o; y < H; y += 24) pxRect(ctx, 0, y, W, 1, '#10104a');
     const hd = chromeText('SELECT YOUR WRESTLER', 2, '#ffffff', '#ffd040', '#c04010');
     ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), 10);
-    drawTextS(ctx, String(Math.max(0, Math.ceil(25 - G.st))), W - 10, 14, '#ff6060', 2, 'right');
+    const online = G.state === 'ONLINE_SELECT';
+    drawTextS(ctx, String(Math.max(0, Math.ceil((online ? NET_SELECT_TIME : 25) - G.st))), W - 10, 14, '#ff6060', 2, 'right');
     ROSTER.forEach((r, i) => {
       const cx = 16 + (i % 4) * 112, cy = 44 + Math.floor(i / 4) * 96;
       const sel = i === G.sel;
@@ -6319,7 +6404,8 @@ const DRAW = {
       pxFrame(ctx, cx + 22, cy, 68, 68, sel ? (blink(6) ? '#ffd040' : '#ffffff') : '#3a3a8a', sel ? 2 : 1);
       ctx.drawImage(PORTRAITS[r.id], cx + 24, cy + 2, 64, 64);
       drawTextS(ctx, r.short, cx + 56, cy + 72, sel ? '#ffd040' : '#c0c8ff', 1, 'center');
-      if (sel) drawTextO(ctx, '1P', cx + 26, cy + 4, '#ffd040');
+      if (sel) drawTextO(ctx, online && NET.role === 'guest' ? '2P' : '1P', cx + 26, cy + 4, '#ffd040');
+      if (online) NET.drawRivalCursor(i, cx, cy);
     });
     const r = ROSTER[G.sel];
     panel(ctx, 6, 236, W - 12, H - 244, 'rgba(8,8,30,0.95)');
@@ -6439,7 +6525,7 @@ const DRAW = {
       const e = m.entrance.t;
       if (e < 2.4) {
         panel(ctx, VW / 2 - 200, 90, 400, 52, 'rgba(0,0,20,0.85)');
-        drawTextS(ctx, m.demo ? 'DEMO PLAY' : (G.round === 7 ? 'WORLD TITLE MATCH' : 'MATCH ' + (G.round + 1)), VW / 2, 98, '#ffd040', 2, 'center');
+        drawTextS(ctx, m.online ? 'ONLINE MATCH' : m.demo ? 'DEMO PLAY' : (G.round === 7 ? 'WORLD TITLE MATCH' : 'MATCH ' + (G.round + 1)), VW / 2, 98, m.online ? '#40ffff' : '#ffd040', 2, 'center');
         drawText(ctx, m.opt.venue, VW / 2, 120, '#40e0ff', 1, 'center');
       }
       if (e > 2.2 && e < 4.4) {
@@ -6794,6 +6880,646 @@ function boot() {
 window.SLAMWARS = {
   G, SND, MUSIC, FX, CAM, INPUT, startMatch, setState, ROSTER, ALL_W, MOVES, draw, SPRITES, BAKER, SPRITE_STATS,
   step(n = 1) { for (let i = 0; i < n; i++) { update(STEP); INPUT.endFrame(); } draw(); },
+};
+
+// =====================================================================
+//  ONLINE QUICK MATCH: 1v1 over WebRTC data channels (Trystero / Nostr)
+// ---------------------------------------------------------------------
+//  Matchmaking: everybody searching sits in one shared lobby room. When two
+//  players meet, the one with the lexicographically smaller id hosts: he
+//  invents a private room id, offers it, and both hop over to it so the
+//  lobby stays free for the next pair. (Offers are accepted one at a time,
+//  so three or more people searching at once still pair off cleanly.)
+//
+//  Host-authoritative: the host (player 1 = match.p) runs the one real
+//  simulation. The guest (player 2 = match.c) sends its controller state,
+//  with the camera angle it was pressed under, 60x a second; the host sends
+//  world-space snapshots 30x a second, plus every sound / effect / camera cue
+//  the simulation fired. The guest plays the snapshots back ~0.1 s behind,
+//  interpolated, and draws the same ring from its own camera.
+//
+//  Testing on one machine without the internet: open the page twice over
+//  http(s) with ?net=local - the two windows then talk over a
+//  BroadcastChannel stand-in instead of Trystero.
+// =====================================================================
+const NET_CONFIG = {
+  // pinned: trystero 0.21.x is the classic joinRoom / selfId / makeAction API
+  // (0.27 renamed most of it and dropped the /nostr entry point)
+  trystero: 'https://esm.sh/trystero@0.21.8/nostr',
+  appId: 'slam-wars-89',
+  lobby: 'quick-match-lobby',
+  iceServers: [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+  ],
+  // Optional TURN relays. Most home / office connections pair up over STUN alone;
+  // some cellular (4G/5G carrier-grade NAT) and strict corporate networks need a
+  // relay. Free tiers exist (e.g. Metered "Open Relay", ExpressTURN) - add yours:
+  //   { urls: 'turn:YOUR-TURN-HOST:3478', username: 'USER', credential: 'PASSWORD' },
+  //   { urls: 'turns:YOUR-TURN-HOST:443?transport=tcp', username: 'USER', credential: 'PASSWORD' },
+  turnServers: [],
+  sendEvery: 2, // fixed steps per snapshot (60 / 2 = 30 Hz)
+  interp: 0.1, // guest playback delay (s)
+  timeout: 5, // seconds of silence before the link counts as dead
+};
+const NET_PROTO = 1;
+const NET_SELECT_TIME = 30;
+
+// ---------------------------------------------------------------- local test link
+// Same surface as trystero's classic API, over a BroadcastChannel (same browser,
+// same origin). Used only with ?net=local.
+const LocalNet = (() => {
+  const selfId = 'L' + Math.random().toString(36).slice(2, 12);
+  function joinRoom(config, roomId) {
+    const bc = new BroadcastChannel('swnet:' + config.appId + ':' + roomId);
+    const peers = new Set(), handlers = {};
+    let onJoin = () => {}, onLeave = () => {}, open = true;
+    const post = (o) => { if (open) bc.postMessage(JSON.stringify(o)); };
+    const meet = (id) => { if (!peers.has(id)) { peers.add(id); onJoin(id); } };
+    bc.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.to && msg.to !== selfId) return;
+      if (msg.k === 'join') { post({ k: 'here', from: selfId, to: msg.from }); meet(msg.from); } // (like trystero: messages only after both know each other)
+      else if (msg.k === 'here') meet(msg.from);
+      else if (msg.k === 'leave') { if (peers.delete(msg.from)) onLeave(msg.from); }
+      else if (msg.k === 'ping') post({ k: 'pong', from: selfId, to: msg.from, n: msg.n });
+      else if (msg.k === 'pong') { const r = pings[msg.n]; if (r) { delete pings[msg.n]; r(performance.now() - r.t0); } }
+      else if (msg.k === 'act' && peers.has(msg.from) && handlers[msg.n]) handlers[msg.n](msg.d, msg.from);
+    };
+    const pings = {};
+    let pn = 0;
+    setTimeout(() => post({ k: 'join', from: selfId }), 0);
+    addEventListener('pagehide', () => post({ k: 'leave', from: selfId }));
+    return {
+      makeAction(n) {
+        return [(d, to) => { post({ k: 'act', n, d, from: selfId, to: typeof to === 'string' ? to : null }); return Promise.resolve(); }, (fn) => { handlers[n] = fn; }];
+      },
+      onPeerJoin(fn) { onJoin = fn; },
+      onPeerLeave(fn) { onLeave = fn; },
+      getPeers() { const o = {}; peers.forEach((id) => { o[id] = {}; }); return o; },
+      ping(id) { return new Promise((res) => { const n = ++pn; res.t0 = performance.now(); pings[n] = res; post({ k: 'ping', from: selfId, to: id, n }); }); },
+      leave() { post({ k: 'leave', from: selfId }); open = false; bc.close(); return Promise.resolve(); },
+    };
+  }
+  return { joinRoom, selfId, local: true };
+})();
+
+// ------------------------------------------------- mirrored sounds and effects
+// On the host, every effect the simulation fires is recorded with the host clock
+// and shipped with the next snapshot; the guest replays it at the same moment of
+// its playback. (Calls nested inside a mirrored call are not recorded twice.)
+const NET_MIRROR = {};
+function netWrap(orig, code) {
+  NET_MIRROR[code] = orig;
+  return function (...args) {
+    if (NETREC.on && NETREC.depth === 0 && !NETREC.local) NET.record(code, args);
+    if (NETREC.on && NETREC.remote) return undefined; // meant for the other player's screen only
+    NETREC.depth++;
+    try { return orig.apply(this, args); } finally { NETREC.depth--; }
+  };
+}
+[['burst', 'b'], ['popup', 'p'], ['banner', 'n'], ['ring', 'r'], ['doFlash', 'f']].forEach(([k, c]) => { FX[k] = netWrap(FX[k].bind(FX), c); });
+[['play', 's'], ['cheer', 'ch'], ['boo', 'bo'], ['say', 'sy'], ['nearFall', 'nf'], ['clap', 'cl'], ['tone', 'tn']].forEach(([k, c]) => { SND[k] = netWrap(SND[k].bind(SND), c); });
+MUSIC.play = netWrap(MUSIC.play.bind(MUSIC), 'mp');
+MUSIC.stop = netWrap(MUSIC.stop.bind(MUSIC), 'mx');
+shake = netWrap(shake, 'sk');
+zoomPulseW = netWrap(zoomPulseW, 'zp');
+// camera choreography is re-run by each client for its own camera
+const camForDiveL = camForDive, camSideOnL = camSideOn;
+camForDive = function (m, px, pz, o) {
+  if (NETREC.on && !NETREC.local) NET.record('cd', [px, pz, o ? o.side : -1]);
+  return camForDiveL(m, px, pz, o);
+};
+camSideOn = function (m, vx, vz) {
+  if (NETREC.on && !NETREC.local) NET.record('cs', [vx, vz]);
+  return camSideOnL(m, vx, vz);
+};
+
+// ---------------------------------------------------------------- helpers
+// a wrestler id from the other side: only real roster ids are accepted
+const netPick = (id) => (typeof id === 'string' && ROSTER.some((r) => r.id === id) ? id : null);
+const r1 = (v) => Math.round(v * 10) / 10, r3 = (v) => Math.round(v * 1000) / 1000;
+const packBar = (b) => [r3(b.cur), r3(b.zc), r3(b.zw), r3(b.flash || 0), r3(b.lock || 0), b.bonus ? 1 : 0];
+const unpackBar = (a) => ({ cur: a[0], zc: a[1], zw: a[2], flash: a[3], lock: a[4], bonus: !!a[5] });
+
+// mirror matches: player 2 wears an alternate costume (clothing hues turned round;
+// greys and blacks get a strong colour so the two are never confused)
+function altCostume(hex) {
+  const [r, g, b] = rgb(hex).map((v) => v / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (d < 0.12) return l < 0.5 ? mix(hex, '#b0203c', 0.55) : mix(hex, '#3c8cff', 0.5);
+  let h = 0;
+  if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4;
+  h = (h * 60 + 150 + 360) % 360;
+  const sat = d / (1 - Math.abs(2 * l - 1) || 1), c = (1 - Math.abs(2 * l - 1)) * sat, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m0 = l - c / 2;
+  const [R, Gc, B] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return toHex((R + m0) * 255, (Gc + m0) * 255, (B + m0) * 255);
+}
+function altDef(def) {
+  const id = def.id + '_alt';
+  if (ALL_W[id]) return ALL_W[id];
+  const look = { ...def.look };
+  ['tights', 'trunks', 'boots', 'knee', 'wrist', 'shirt', 'vest', 'hat', 'pads', 'maskC', 'maskC2', 'elbowPad'].forEach((k) => { if (look[k]) look[k] = altCostume(look[k]); });
+  const alt = { ...def, id, look };
+  ALL_W[id] = alt;
+  SPRITES[id] = new SpriteSheet(id, look, POSES, FB_POSES, POSES_F, POSES_B);
+  PORTRAITS[id] = renderPortrait(look, 0); PORTRAITS_SAD[id] = renderPortrait(look, -1); PORTRAITS_HAPPY[id] = renderPortrait(look, 1);
+  return alt;
+}
+
+// =====================================================================
+const NET = {
+  role: null, // 'host' | 'guest' | null
+  phase: 'off', // off | loading | lobby | ring | linked | error
+  status: '', err: '', lib: null, lobby: null, room: null, partner: null, linked: false,
+  pingMs: null, lastRx: 0, lastHb: 0, lastPing: 0, remoteAng: 180, t0: 0,
+  // lobby
+  peers: new Set(), pending: null, pendingAt: 0, refused: {}, busy: false,
+  // select / result
+  rsel: 0, rdone: null, started: false, peerReady: false, rm: { me: null, them: null },
+  // host: the guest's controller
+  held: { mx: 0, my: 0, ang: 180, run: false }, pend: { z: false, x: false, c: false, runTap: false, dbl: 0 },
+  // host out / guest in
+  ht: 0, evOut: [], stepN: 0, snaps: [], evq: [], pt: null, lastIn: '', lastInT: 0, endT: 0,
+  wakeLock: null, wantWake: false,
+
+  // ------------------------------------------------------------ connect
+  async quickMatch() {
+    this.reset();
+    setState('ONLINE_LOBBY');
+    SND.play('confirm');
+    this.phase = 'loading'; this.status = 'LOADING NETCODE...'; this.t0 = performance.now();
+    try {
+      // ?net=local: same-browser test link. ?trystero=<url>: a self-hosted copy of the library.
+      const q = new URLSearchParams(location.search);
+      if (!this.lib) this.lib = q.get('net') === 'local' ? LocalNet : await import(q.get('trystero') || NET_CONFIG.trystero);
+      if (!this.lib || typeof this.lib.joinRoom !== 'function') throw new Error('no joinRoom');
+    } catch (e) {
+      this.fail("COULDN'T LOAD THE NETCODE", 'CHECK YOUR INTERNET CONNECTION');
+      return;
+    }
+    if (G.state !== 'ONLINE_LOBBY') return; // cancelled while loading
+    this.joinLobby();
+  },
+  joinLobby() {
+    this.phase = 'lobby'; this.status = 'SEARCHING FOR AN OPPONENT...';
+    this.peers = new Set(); this.pending = null; this.refused = {}; this.busy = false;
+    this.lobby = this.openRoom(NET_CONFIG.lobby, {
+      join: (id) => { this.peers.add(id); this.propose(); },
+      leave: (id) => { this.peers.delete(id); if (this.pending === id) this.pending = null; this.propose(); },
+      acts: {
+        offer: (d, from) => {
+          if (this.busy || this.pending || !d || typeof d.room !== 'string') { this.lobby && this.lobby.send('reject', {}, from); return; }
+          this.busy = true;
+          this.lobby.send('accept', { room: d.room }, from);
+          this.status = 'OPPONENT FOUND!';
+          setTimeout(() => this.enterRing(d.room, 'guest', from), 350); // let the accept go out first
+        },
+        accept: (d, from) => {
+          if (this.pending !== from || this.busy) return;
+          this.busy = true; this.pending = null;
+          this.status = 'OPPONENT FOUND!';
+          this.enterRing(d.room, 'host', from);
+        },
+        reject: (d, from) => { if (this.pending === from) { this.refused[from] = performance.now(); this.pending = null; this.propose(); } },
+      },
+    });
+  },
+  // the lower id proposes to the lowest free higher id it knows; one offer at a time
+  propose() {
+    if (!this.lobby || this.busy || this.pending) return;
+    const me = this.lib.selfId, now = performance.now();
+    const c = [...this.peers].filter((id) => me < id && !(now - (this.refused[id] || -1e9) < 4000)).sort()[0];
+    if (!c) return;
+    this.pending = c; this.pendingAt = now;
+    this.lobby.send('offer', { room: 'ring-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36), v: NET_PROTO }, c);
+  },
+  async enterRing(roomId, role, partner) {
+    const lob = this.lobby; this.lobby = null;
+    if (lob) await lob.leave();
+    if (G.state !== 'ONLINE_LOBBY') return;
+    this.role = role; this.partner = partner; this.phase = 'ring'; this.linked = false;
+    this.status = 'CONNECTING...'; this.ringAt = performance.now();
+    this.room = this.openRoom(roomId, {
+      join: (id) => { if (id === this.partner) this.room.send('hi', { v: NET_PROTO }, id); },
+      leave: (id) => { if (id === this.partner) this.drop('LEFT'); },
+      acts: {
+        hi: (d) => {
+          if (d.v !== NET_PROTO) { this.fail('VERSION MISMATCH', 'BOTH PLAYERS NEED THE SAME GAME FILE'); return; }
+          if (this.linked) return;
+          this.linked = true; this.phase = 'linked';
+          this.room.send('hi', { v: NET_PROTO }, this.partner);
+          this.startSelect();
+        },
+        sel: (d) => { this.rsel = clamp(d.i | 0, 0, ROSTER.length - 1); this.rdone = netPick(d.d); if (this.rdone) BAKER.want(SPRITES[this.rdone], true); this.maybeGo(); },
+        go: (d) => { if (this.role === 'guest' && G.state === 'ONLINE_SELECT') { this.startOnline(d); this.send('rdy', {}); } },
+        rdy: () => { this.peerReady = true; },
+        in: (d) => this.onInput(d),
+        st: (d) => this.onState(d),
+        hb: () => {},
+        rm: (d) => { this.rm.them = !!d.v; if (!d.v) this.drop('LEFT'); else this.maybeRematch(); },
+        bye: () => this.drop('LEFT'),
+      },
+    });
+  },
+  openRoom(id, h) {
+    const room = this.lib.joinRoom({ appId: NET_CONFIG.appId, rtcConfig: { iceServers: NET_CONFIG.iceServers.concat(NET_CONFIG.turnServers) } }, id,
+      (e) => this.fail('COULD NOT JOIN', (e && e.error ? String(e.error) : '').toUpperCase().slice(0, 40)));
+    const acts = {};
+    Object.keys(h.acts).forEach((name) => {
+      acts[name] = room.makeAction(name);
+      acts[name][1]((data, from) => { if (from === this.partner) this.lastRx = performance.now(); try { h.acts[name](data, from); } catch (err) { console.error(err); } });
+    });
+    room.onPeerJoin((pid) => h.join(pid));
+    room.onPeerLeave((pid) => h.leave(pid));
+    return {
+      raw: room,
+      send: (name, data, to) => { try { const p = acts[name][0](data, to || null); if (p && p.catch) p.catch(() => {}); } catch (e) { /* closed */ } },
+      leave: async () => { try { await room.leave(); } catch (e) { /* already gone */ } },
+    };
+  },
+  send(name, data) { if (this.room && this.partner) this.room.send(name, data, this.partner); },
+  fail(msg, sub) {
+    this.cleanup();
+    this.phase = 'error'; this.err = msg; this.status = sub || '';
+    if (G.state !== 'ONLINE_LOBBY') setState('ONLINE_LOBBY');
+  },
+  // the opponent left, went silent, or the browser lost the link
+  drop(reason) {
+    if (!this.room && !this.lobby) return;
+    const inMatch = G.match && G.match.online && isMatchState(G.state);
+    const wasEnd = inMatch && G.match.phase === 'MATCH_END';
+    this.cleanup();
+    if (G.state === 'ONLINE_LOBBY') { this.fail(reason === 'LEFT' ? 'OPPONENT LEFT' : 'CONNECTION LOST', 'PRESS ANY BUTTON'); return; }
+    G.netMsg = reason === 'LEFT' ? 'YOUR OPPONENT LEFT' : 'OPPONENT DISCONNECTED';
+    G.netSub = inMatch && !wasEnd ? 'MATCH ABANDONED' : '';
+    setState('ONLINE_DROP');
+    SND.crowdSilence(); MUSIC.stop(); SND.play('counter');
+  },
+  cleanup() {
+    NETREC.on = false;
+    this.wake(false);
+    const rs = [this.lobby, this.room];
+    this.lobby = this.room = null; this.linked = false; this.busy = false; this.pending = null;
+    rs.forEach((r) => r && r.leave());
+  },
+  reset() {
+    if (this.room) this.send('bye', {});
+    this.cleanup();
+    this.role = null; this.partner = null; this.phase = 'off'; this.pingMs = null; this.err = '';
+  },
+  // ------------------------------------------------------------ per-step housekeeping
+  tick() {
+    const now = performance.now();
+    if (this.lobby && this.pending && now - this.pendingAt > 3000) this.pending = null; // unanswered offer: try again
+    if (this.lobby && !this.busy && !this.pending && now - (this.lastPropose || 0) > 1000) { this.lastPropose = now; this.propose(); }
+    if (this.room && !this.linked && now - this.ringAt > 20000) { this.cleanup(); this.joinLobby(); return; } // the hop failed: back to searching
+    if (!this.room || !this.linked) return;
+    if (now - this.lastHb > 1000) { this.lastHb = now; this.send('hb', {}); }
+    if (now - this.lastPing > 2000 && this.room.raw.ping) {
+      this.lastPing = now;
+      try { const p = this.room.raw.ping(this.partner); if (p && p.then) p.then((ms) => { if (isFinite(ms)) this.pingMs = this.pingMs == null ? ms : lerp(this.pingMs, ms, 0.5); }).catch(() => {}); } catch (e) { /* no ping */ }
+    }
+    if (now - this.lastRx > NET_CONFIG.timeout * 1000) this.drop('TIMEOUT');
+  },
+  // keep phones from dimming mid-match
+  async wake(on) {
+    this.wantWake = on;
+    try {
+      if (on && !this.wakeLock && navigator.wakeLock && document.visibilityState === 'visible') {
+        this.wakeLock = await navigator.wakeLock.request('screen');
+        this.wakeLock.addEventListener('release', () => { this.wakeLock = null; });
+      } else if (!on && this.wakeLock) { const l = this.wakeLock; this.wakeLock = null; await l.release(); }
+    } catch (e) { this.wakeLock = null; /* not allowed here (insecure page, battery saver...) */ }
+  },
+
+  // ------------------------------------------------------------ character select
+  startSelect() {
+    this.rsel = 0; this.rdone = null; this.started = false; this.lastRx = performance.now();
+    setState('ONLINE_SELECT');
+    G.selDone = 0;
+    this.sendSel();
+    SND.play('coin'); SND.cheer(0.5, 1);
+  },
+  sendSel() { this.send('sel', { i: G.sel, d: G.selDone ? ROSTER[G.sel].id : null }); },
+  maybeGo() {
+    if (this.role !== 'host' || this.started || !G.selDone || !this.rdone || G.state !== 'ONLINE_SELECT') return;
+    this.started = true;
+    const p = ROSTER[G.sel].id, c = this.rdone;
+    const d = { p, c, v: pick([ALL_W[p].venue, ALL_W[c].venue]) };
+    this.send('go', d);
+    this.startOnline(d);
+  },
+  startOnline(d) {
+    const pd = ALL_W[netPick(d.p)], cd0 = ALL_W[netPick(d.c)];
+    if (!pd || !cd0) { this.drop('LEFT'); return; }
+    const cd = d.p === d.c ? altDef(cd0) : cd0; // mirror match: player 2 in the alternate costume
+    readySheets(pd.id, cd.id);
+    FX.reset();
+    LOCAL_SIDE = this.role === 'guest' ? 1 : 0;
+    G.pdef = LOCAL_SIDE ? cd : pd; // the side panels show your own move list
+    G.match = new Match(pd, cd, { online: true, idx: 4, venue: d.v });
+    if (LOCAL_SIDE) camReset(180); // player 2 starts on the far side: turn his ring round
+    G.tally = null; G.paused = false; G.state = 'ENTRANCE'; G.st = 0;
+    MUSIC.stop(); SND.crowdLevel(0.3);
+    this.ht = 0; this.evOut = []; this.stepN = 0; this.snaps = []; this.evq = []; this.pt = null; this.endT = 0;
+    this.held = { mx: 0, my: 0, ang: 180, run: false }; this.clearPend(); this.remoteAng = 180;
+    this.peerReady = this.role === 'guest';
+    this.rm = { me: null, them: null };
+    this.lastRx = performance.now();
+    NETREC.on = this.role === 'host';
+    this.wake(true);
+  },
+
+  // ------------------------------------------------------------ the match
+  matchStep(dt, m) {
+    if (this.role === 'host') {
+      // hold the bell until the guest has built his side of the match
+      if (!this.peerReady && G.st < 4) return;
+      this.peerReady = true;
+      if (m.phase === 'ENTRANCE') {
+        if ((INPUT.hit('start') || INPUT.hit('punch') || this.pend.z) && m.entrance.t > 0.4) m.skipEntrance();
+        this.clearPend();
+      }
+      m.update(dt);
+      this.ht += dt;
+      if (++this.stepN % NET_CONFIG.sendEvery === 0) this.sendState(m);
+    } else {
+      try { this.guestStep(dt, m); } catch (e) { console.error(e); } // a bad packet must never stop the loop
+    }
+    FX.update(dt);
+    G.state = m.phase;
+    if (m.phase === 'MATCH_END') {
+      if (!this.endT) {
+        const won = m.result && m.result.winner === localW(m);
+        localOnly(() => { MUSIC.play(won ? 'victory' : 'lose'); FX.banner(won ? 'YOU WIN!' : m.result && !m.result.winner ? 'NO CONTEST' : 'YOU LOSE...', { s: 3, y: 300, dur: 3.5, col: won ? '#ffd040' : '#a0b0ff', id: 'res', chrome: won }); });
+      }
+      this.endT += dt;
+      if (this.endT > 5) { if (this.role === 'host') this.sendState(m); NETREC.on = false; this.wake(false); setState('ONLINE_RESULT'); }
+    }
+  },
+  // ---- host side
+  record(code, args) { this.evOut.push([r3(this.ht), code, args]); },
+  clearPend() { this.pend = { z: false, x: false, c: false, runTap: false, dbl: 0 }; },
+  onInput(d) {
+    if (this.role !== 'host' || !d) return;
+    // everything from the wire is checked before it touches the simulation
+    const num = (v, lo, hi) => (Number.isFinite(+v) ? clamp(+v, lo, hi) : 0);
+    const mv = Array.isArray(d.m) ? d.m : [0, 0];
+    this.held = { mx: num(mv[0], -1, 1), my: num(mv[1], -1, 1), ang: num(d.a, -1e4, 1e4), run: !!d.r };
+    if (d.z) this.pend.z = true; if (d.x) this.pend.x = true; if (d.c) this.pend.c = true;
+    if (d.t) this.pend.runTap = true;
+    if (Array.isArray(d.d) && d.d.length === 2) this.pend.dbl = [num(d.d[0], -1, 1), num(d.d[1], -1, 1)];
+    if (Number.isFinite(+d.ca)) this.remoteAng = +d.ca;
+  },
+  // the guest's controller for this step (one-shot presses are held until used)
+  takeInput() {
+    const h = this.held, p = this.pend;
+    const i = blankInput();
+    i.mx = h.mx; i.my = h.my; i.ang = h.ang; i.run = h.run;
+    i.z = p.z; i.x = p.x; i.c = p.c; i.runTap = p.runTap; i.dbl = p.dbl; i.any = p.z || p.x || p.c;
+    this.clearPend();
+    return i;
+  },
+  sendState(m) {
+    const side = (w) => (w ? w.side : -1);
+    const W = (w) => [r1(w.x), r1(w.z), r1(w.y), r1(w.ground), r3(w.hx), r3(w.hz), w.state, r3(w.st), w.pose, r1(w.hp), r1(w.mom), r3(w.flash || 0), r3(w.thunderT || 0),
+      w.weapon ? m.weapons.indexOf(w.weapon) : -1, [r3(w.sub.dx || 0), r3(w.sub.dz || 0), r3(w.sub.ndx || 0), r3(w.sub.ndz || 0), w.sub.back ? 1 : 0]];
+    const r = m.ref;
+    const subSc = m.scripts.find((sc) => sc.subInfo && sc.subInfo.bar && sc.subInfo.started && !sc.subEsc && sc.t < sc.mv.sub[1]);
+    const g = m.grapple;
+    this.send('st', {
+      ht: r3(this.ht), ph: m.phase, tm: r1(m.time), pt: r1(m.pt), an: m.announce, ex: r3(m.excite),
+      w: [W(m.p), W(m.c)],
+      r: [r1(r.x), r1(r.z), r3(r.hx), r3(r.hz), r.pose, r.mode, r.data && r.data.arrived ? 1 : 0],
+      co: [m.co.n, m.co.active ? 1 : 0],
+      rs: m.result ? [side(m.result.winner), m.result.how] : 0,
+      g: g ? [g.a.side, r3(g.cur), r3(g.zoneC), r3(g.zws ? g.zws[0] : g.zoneW), r3(g.zws ? g.zws[1] : g.zoneW), r3(g.t)] : 0,
+      pn: m.pin ? [m.pin.d.side, m.pin.count, m.pin.bar ? packBar(m.pin.bar) : 0] : 0,
+      sb: subSc ? [subSc.d.side, packBar(subSc.subInfo.bar)] : 0,
+      sn: m.scripts.length, cn: m.corner ? 1 : 0,
+      wp: m.weapons.map((q) => [r1(q.x), r1(q.z), r1(q.y), side(q.held), q.uses]),
+      rf: m.ropeFlex.map((q) => [q.side, r1(q.pos), r1(q.amp), r3(q.t)]),
+      pr: m.presses.map((q) => [q.side, r1(q.pos), r1(q.depth)]),
+      ev: this.evOut,
+    });
+    this.evOut = [];
+  },
+  // ---- guest side
+  onState(d) {
+    if (this.role !== 'guest' || !G.match || !G.match.online || !d || !d.w) return;
+    if (this.snaps.length && d.ht < this.snaps[this.snaps.length - 1].ht) return;
+    this.snaps.push(d);
+    if (this.snaps.length > 40) this.snaps.splice(0, this.snaps.length - 40);
+    if (d.ev) d.ev.forEach((e) => this.evq.push(e));
+  },
+  sendInput() {
+    const i = playerInput();
+    const pkt = { m: [i.mx, i.my], a: i.ang, r: i.run ? 1 : 0, t: i.runTap ? 1 : 0, d: i.dbl || 0, z: i.z ? 1 : 0, x: i.x ? 1 : 0, c: i.c ? 1 : 0, ca: camTarget() };
+    const key = JSON.stringify(pkt), now = performance.now();
+    if (key !== this.lastIn || pkt.z || pkt.x || pkt.c || pkt.t || pkt.d || now - this.lastInT > 100) { this.send('in', pkt); this.lastIn = key; this.lastInT = now; }
+  },
+  guestStep(dt, m) {
+    this.sendInput();
+    if (!this.snaps.length) { camUpdate(dt); return; }
+    // playback clock: a little behind the newest snapshot, gently steered
+    const target = this.snaps[this.snaps.length - 1].ht - NET_CONFIG.interp;
+    if (this.pt == null || Math.abs(this.pt - target) > 0.35) this.pt = target; else this.pt += dt + (target - this.pt) * 0.06;
+    while (this.snaps.length > 2 && this.snaps[1].ht <= this.pt) this.snaps.shift();
+    const a = this.snaps[0], b = this.snaps[1] || a;
+    const k = b.ht > a.ht ? clamp((this.pt - a.ht) / (b.ht - a.ht), 0, 1) : 1;
+    this.apply(m, a, b, k);
+    while (this.evq.length && this.evq[0][0] <= this.pt) this.fire(m, this.evq.shift());
+    // this client's own camera, crowd and HP-bar drain
+    camUpdate(dt);
+    m.updateCamera(dt);
+    camTrack(dt, m);
+    const lowHp = Math.min(m.p.hp / m.p.maxHp, m.c.hp / m.c.maxHp);
+    SND.crowdLevel(clamp(Math.max(0.2 + (1 - lowHp) * 0.4, m.excite), 0, 1));
+    m.wrestlers.forEach((w) => { if (w.ghost > w.hp) w.ghost = Math.max(w.hp, w.ghost - dt * 18); else w.ghost = w.hp; });
+  },
+  fire(m, e) {
+    const code = e[1], a = e[2] || [];
+    try {
+      if (code === 'cd') camForDiveL(m, a[0], a[1], a[2] === 0 ? m.p : a[2] === 1 ? m.c : null);
+      else if (code === 'cs') camSideOnL(m, a[0], a[1]);
+      else if (NET_MIRROR[code]) NET_MIRROR[code](...a);
+    } catch (err) { console.error(err); }
+  },
+  apply(m, a, b, k) {
+    const L = (u, v) => u + (v - u) * k;
+    const bySide = (s) => (s === 0 ? m.p : s === 1 ? m.c : null);
+    [m.p, m.c].forEach((w, i) => {
+      const A = a.w[i], B = b.w[i];
+      w.x = L(A[0], B[0]); w.z = L(A[1], B[1]); w.y = L(A[2], B[2]); // (ground follows from x / z)
+      const hx = L(A[4], B[4]), hz = L(A[5], B[5]), hl = Math.hypot(hx, hz);
+      if (hl > 0.05) { w.hx = hx / hl; w.hz = hz / hl; } else { w.hx = B[4]; w.hz = B[5]; }
+      const c = toCam(w.hx, w.hz);
+      if (Math.abs(c[0]) > 0.02) w._lastFace = c[0] > 0 ? 1 : -1;
+      w.state = A[6]; w.st = A[7]; w.pose = A[8]; w.hp = A[9]; w.mom = A[10]; w.flash = A[11]; w.thunderT = A[12];
+      const s = A[14];
+      w.sub = { dx: s[0], dz: s[1], ndx: s[2], ndz: s[3], back: !!s[4], pose: A[8] };
+    });
+    m.weapons.forEach((q, i) => {
+      const A = a.wp[i], B = b.wp[i];
+      if (!A || !B) return;
+      q.x = L(A[0], B[0]); q.z = L(A[1], B[1]); q.y = L(A[2], B[2]); q.held = bySide(A[3]); q.uses = A[4];
+    });
+    [m.p, m.c].forEach((w, i) => { const wi = a.w[i][13]; w.weapon = wi >= 0 ? m.weapons[wi] : null; });
+    const R = a.r, RB = b.r, ref = m.ref;
+    ref.x = L(R[0], RB[0]); ref.z = L(R[1], RB[1]);
+    const rhx = L(R[2], RB[2]), rhz = L(R[3], RB[3]), rl = Math.hypot(rhx, rhz);
+    if (rl > 0.05) { ref.hx = rhx / rl; ref.hz = rhz / rl; }
+    const rc = toCam(ref.hx, ref.hz);
+    if (Math.abs(rc[0]) > 0.02) ref._lastFace = rc[0] > 0 ? 1 : -1;
+    ref.pose = R[4]; ref.mode = R[5];
+    m.phase = a.ph; m.time = a.tm; m.pt = a.pt; m.announce = a.an; m.excite = a.ex;
+    m.co = { n: a.co[0], active: !!a.co[1], t: 0 };
+    m.result = a.rs ? { winner: bySide(a.rs[0]), loser: a.rs[0] === 0 ? m.c : a.rs[0] === 1 ? m.p : null, how: a.rs[1], time: a.tm } : null;
+    if (a.g) {
+      const ga = bySide(a.g[0]);
+      m.grapple = { a: ga, b: ga.opp, cur: a.g[1], zoneC: a.g[2], zws: [a.g[3], a.g[4]], zoneW: [a.g[3], a.g[4]][LOCAL_SIDE], both: true, human: localW(m), t: a.g[5] };
+    } else m.grapple = null;
+    m.pin = a.pn ? { d: bySide(a.pn[0]), count: a.pn[1], bar: a.pn[2] ? unpackBar(a.pn[2]) : null } : null;
+    ref.data = { arrived: !!R[6], d: m.pin ? m.pin.d : null };
+    if (a.sb) m.scripts = [{ d: bySide(a.sb[0]), subInfo: { bar: unpackBar(a.sb[1]), started: true }, subEsc: false, t: 0, mv: { sub: [0, 1] } }];
+    else m.scripts = Array.from({ length: a.sn }, () => ({}));
+    m.corner = a.cn ? {} : null;
+    m.ropeFlex = a.rf.map((q) => ({ side: q[0], pos: q[1], amp: q[2], t: q[3] + Math.max(0, this.pt - a.ht) }));
+    m.presses = a.pr.map((q) => ({ side: q[0], pos: q[1], depth: q[2] }));
+  },
+
+  // ------------------------------------------------------------ after the bell
+  vote(v) {
+    if (this.rm.me !== null) return;
+    this.rm.me = v;
+    this.send('rm', { v: v ? 1 : 0 });
+    SND.play(v ? 'confirm' : 'select');
+    if (!v) { this.reset(); setState('ATTRACT_TITLE'); return; }
+    this.maybeRematch();
+  },
+  maybeRematch() {
+    if (G.state === 'ONLINE_RESULT' && this.rm.me && this.rm.them) { G.match = null; LOCAL_SIDE = 0; camReset(); this.startSelect(); }
+  },
+
+  // ------------------------------------------------------------ screens
+  canvasTap(st, x, y) {
+    if (st === 'ONLINE_LOBBY') { if (y > 520) INPUT.tap('pause'); else if (this.phase === 'error') INPUT.tap('start'); return true; }
+    if (st === 'ONLINE_RESULT') { if (y > 470 && y < 530) INPUT.tap(x < W / 2 ? 'punch' : 'kick'); return true; }
+    if (st === 'ONLINE_DROP') { INPUT.tap('start'); return true; }
+    return false;
+  },
+  drawRivalCursor(i, cx, cy) {
+    if (i !== this.rsel) return;
+    const col = this.rdone ? '#ff6060' : blink(4) ? '#ff6060' : '#ffffff';
+    pxFrame(ctx, cx + 19, cy - 3, 74, 74, col, 2);
+    drawTextO(ctx, this.role === 'guest' ? '1P' : '2P', cx + 86, cy + 4, '#ff6060', 1, 'right');
+  },
+};
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && NET.wantWake) NET.wake(true); });
+addEventListener('pagehide', () => { if (NET.room) NET.send('bye', {}); });
+
+// ---------------------------------------------------------------- online screens
+UPD.ONLINE_LOBBY = () => {
+  if (NET.phase === 'error') { if (G.st > 0.6 && (INPUT.anyAction() || INPUT.hit('start') || INPUT.hit('pause'))) setState('ATTRACT_TITLE'); return; }
+  if (INPUT.hit('pause') || INPUT.hit('kick')) { SND.play('select'); NET.reset(); setState('ATTRACT_TITLE'); }
+};
+UPD.ONLINE_SELECT = (dt) => {
+  if (INPUT.hit('pause')) { NET.reset(); setState('ATTRACT_TITLE'); return; }
+  if (G.selDone) { G.selDone += dt; NET.maybeGo(); return; }
+  const col = G.sel % 4, row = Math.floor(G.sel / 4);
+  let moved = false;
+  if (INPUT.hit('left')) { G.sel = row * 4 + ((col + 3) % 4); moved = true; }
+  if (INPUT.hit('right')) { G.sel = row * 4 + ((col + 1) % 4); moved = true; }
+  if (INPUT.hit('up') || INPUT.hit('down')) { G.sel = ((row + 1) % 2) * 4 + col; moved = true; }
+  if (moved) { SND.play('select'); G.lastBezel = 0; NET.sendSel(); }
+  if (INPUT.hit('start') || INPUT.hit('punch') || INPUT.hit('grab') || G.st > NET_SELECT_TIME) {
+    G.selDone = 0.001;
+    BAKER.want(SPRITES[ROSTER[G.sel].id], true);
+    SND.play('confirm'); SND.cheer(0.6, 1.2); FX.doFlash(0.6);
+    NET.sendSel();
+    NET.maybeGo();
+  }
+};
+UPD.ONLINE_RESULT = () => {
+  if (NET.rm.me === null) {
+    if (INPUT.hit('punch') || INPUT.hit('start')) NET.vote(true);
+    else if (INPUT.hit('kick') || INPUT.hit('pause') || G.st > 30) NET.vote(false); // (nobody waits forever)
+  } else if (NET.rm.me && G.st > 45) { NET.reset(); setState('ATTRACT_TITLE'); }
+};
+UPD.ONLINE_DROP = () => { if (G.st > 4.5 || (G.st > 0.8 && (INPUT.hit('start') || INPUT.anyAction()))) setState('ATTRACT_TITLE'); };
+
+function netBackdrop() {
+  pxRect(ctx, 0, 0, W, H, '#06061a');
+  const o = Math.floor(G.t * 20) % 24;
+  for (let x = -24 + o; x < W; x += 24) pxRect(ctx, x, 0, 1, H, '#10104a');
+  for (let y = -24 + o; y < H; y += 24) pxRect(ctx, 0, y, W, 1, '#10104a');
+}
+DRAW.ONLINE_LOBBY = () => {
+  netBackdrop();
+  const hd = chromeText('ONLINE QUICK MATCH', 2, '#ffffff', '#40e0ff', '#1030a0');
+  ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), 40);
+  const err = NET.phase === 'error';
+  // two wrestlers circling, waiting for the bell
+  const a = G.t * 1.4, k = ROSTER[Math.floor(G.t / 3) % ROSTER.length];
+  bigSprite(k.id, Math.floor(G.t * 4) % 4 < 2 ? 'walk0' : 'walk1', 240 + Math.cos(a) * 90, 330 + Math.sin(a) * 18, Math.sin(a) > 0 ? -1 : 1);
+  panel(ctx, 50, 380, W - 100, 104, 'rgba(8,8,30,0.95)', err ? '#ff4040' : '#40e0ff', err ? '#ff9090' : '#a0f0ff');
+  if (err) {
+    drawTextS(ctx, NET.err, W / 2, 398, '#ff6060', 1, 'center');
+    drawText(ctx, NET.status, W / 2, 420, '#ffffff', 1, 'center');
+    if (blink(2)) drawText(ctx, KEYTXT('PRESS ANY BUTTON', 'TAP TO CONTINUE'), W / 2, 456, '#ffd040', 1, 'center');
+  } else {
+    const dots = '.'.repeat(1 + (Math.floor(G.t * 3) % 3));
+    drawTextS(ctx, NET.status.replace(/\.+$/, '') + (NET.status.endsWith('...') ? dots : ''), W / 2, 398, '#ffd040', 1, 'center');
+    const secs = Math.floor((performance.now() - NET.t0) / 1000);
+    drawText(ctx, 'TIME ' + fmtTime(secs), W / 2, 420, '#c0c8ff', 1, 'center');
+    if (NET.phase === 'lobby') drawText(ctx, NET.peers.size ? NET.peers.size + ' OTHER WRESTLER' + (NET.peers.size > 1 ? 'S' : '') + ' IN THE LOBBY' : 'WAITING FOR SOMEONE TO JOIN', W / 2, 436, '#80ffa0', 1, 'center');
+    if (NET.lib && NET.lib.local) drawText(ctx, 'LOCAL TEST LINK (?NET=LOCAL)', W / 2, 452, '#ff9040', 1, 'center');
+    drawText(ctx, 'DESKTOP OR MOBILE - ANYONE CAN JOIN', W / 2, 468, '#7080c0', 1, 'center');
+  }
+  panel(ctx, W / 2 - 90, 540, 180, 26, 'rgba(40,10,10,0.9)', '#ff6060', '#ffa0a0');
+  drawTextS(ctx, err ? KEYTXT('ESC  BACK', 'TAP: BACK') : KEYTXT('ESC / X  CANCEL', 'TAP HERE TO CANCEL'), W / 2, 549, '#ffffff', 1, 'center');
+};
+DRAW.ONLINE_SELECT = () => {
+  DRAW.CHAR_SELECT();
+  // rival's status
+  panel(ctx, 8, 6, 112, 26, 'rgba(8,8,30,0.92)', '#ff6060', '#ffa0a0');
+  drawText(ctx, 'RIVAL', 64, 10, '#ff6060', 1, 'center');
+  drawText(ctx, NET.rdone ? 'READY!' : 'PICKING' + '.'.repeat(1 + (Math.floor(G.t * 3) % 3)), 64, 21, NET.rdone ? '#60ff80' : '#ffffff', 1, 'center');
+  if (G.selDone && !NET.rdone && blink(2)) drawTextS(ctx, 'WAITING FOR YOUR RIVAL...', W / 2, 228, '#ffd040', 1, 'center');
+};
+DRAW.ONLINE_RESULT = () => {
+  netBackdrop();
+  const m = G.match;
+  if (!m || !m.result) return;
+  const me = localW(m), won = m.result.winner === me, w = m.result.winner || me;
+  const hd = chromeText(won ? 'YOU WIN!' : m.result.winner ? 'YOU LOSE' : 'NO CONTEST', 4, '#ffffff', won ? '#ffd040' : '#a0b0ff', won ? '#b03010' : '#203080');
+  ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), 40);
+  drawTextS(ctx, w.def.short + ' WINS BY ' + m.result.how, W / 2, 112, '#ffffff', 1, 'center');
+  const pose = Math.floor(G.t * 2) % 2 ? 'victory0' : 'victory1';
+  bigSprite(w.id, pose, 240, 420, 1, PIX, 'F');
+  const P = (won ? PORTRAITS_HAPPY : PORTRAITS_SAD)[me.id];
+  if (P) { pxFrame(ctx, 20, 150, 68, 68, '#ffd040'); ctx.drawImage(P, 22, 152, 64, 64); drawText(ctx, 'YOU', 54, 224, '#ffd040', 1, 'center'); }
+  drawText(ctx, 'TIME ' + fmtTime(m.time), W - 20, 160, '#c0c8ff', 1, 'right');
+  const rv = NET.rm;
+  [['REMATCH', 'Z', 0], ['QUIT', 'X', 1]].forEach(([t, key, i]) => {
+    const x = i ? 250 : 30, on = rv.me === (i === 0);
+    panel(ctx, x, 470, 200, 48, on ? 'rgba(40,40,120,0.95)' : 'rgba(8,8,30,0.92)', i ? '#ff6060' : '#60ff80', '#ffffff');
+    drawTextS(ctx, t, x + 100, 482, i ? '#ff9090' : '#80ffa0', 2, 'center');
+    drawText(ctx, KEYTXT(key + ' / ' + (i ? 'ESC' : 'ENTER'), 'TAP'), x + 100, 504, '#c0c8ff', 1, 'center');
+  });
+  const msg = rv.me && !rv.them ? 'WAITING FOR YOUR RIVAL...' : rv.them && rv.me === null ? 'YOUR RIVAL WANTS A REMATCH!' : '';
+  if (msg && blink(2)) drawTextS(ctx, msg, W / 2, 540, '#ffd040', 1, 'center');
+};
+DRAW.ONLINE_DROP = () => {
+  const m = G.match;
+  if (m) { ctx.setTransform(1, 0, 0, 1, 0, 0); DRAW.MATCHOF(m); ctx.fillStyle = 'rgba(0,0,10,0.6)'; ctx.fillRect(0, 0, VW, H); ctx.setTransform(1, 0, 0, 1, Math.round((VW - W) / 2), 0); }
+  else netBackdrop();
+  panel(ctx, 40, 250, W - 80, 110, 'rgba(20,4,8,0.95)', '#ff4040', '#ff9090');
+  const t = chromeText(G.netMsg || 'DISCONNECTED', 2, '#ffffff', '#ff6060', '#801010');
+  ctx.drawImage(t, Math.round(W / 2 - t.width / 2), 268);
+  if (G.netSub) drawTextS(ctx, G.netSub, W / 2, 304, '#ffd040', 1, 'center');
+  if (blink(2)) drawText(ctx, KEYTXT('PRESS ANY BUTTON', 'TAP TO CONTINUE'), W / 2, 332, '#ffffff', 1, 'center');
 };
 
 // =====================================================================
