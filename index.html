@@ -8583,8 +8583,9 @@ const DRAW = {
         drawTextO(ctx, 'VS', VW / 2, 104, '#ffffff', 2, 'center');
       }
       drawChyron(ctx, m);
-      drawSkipPrompt(ctx, m);
+      if (!m.online || NET.snaps.length || NET.role === 'host') drawSkipPrompt(ctx, m);
     }
+    if (m.online && NET.role) drawNetWait(ctx, m);
     if (m.demo) {
       const lg = chromeText('SLAM WARS', 3, '#ffffff', '#ffd040', '#b03010');
       ctx.drawImage(lg, Math.round(VW / 2 - lg.width / 2), 96);
@@ -8947,7 +8948,7 @@ function loop(now) {
   draw();
   if (G.t - G.lastBezel > 0.12 || G.lastBezel === 0) { drawBezels(); G.lastBezel = G.t; }
   // spare frame time bakes upcoming sprite sheets (lightly during a fight)
-  if (BAKER.busy()) BAKER.pump(isMatchState(G.state) || G.demo ? 2 : 7);
+  if (BAKER.busy()) BAKER.pump(isMatchState(G.state) || G.demo ? 2 : G.state === 'ONLINE_SELECT' ? 10 : 7);
   requestAnimationFrame(loop);
 }
 function boot() {
@@ -8975,6 +8976,63 @@ window.SLAMWARS = {
   G, SND, MUSIC, FX, CAM, INPUT, startMatch, setState, ROSTER, ALL_W, MOVES, draw, SPRITES, BAKER, SPRITE_STATS,
   step(n = 1) { for (let i = 0; i < n; i++) { update(STEP); INPUT.endFrame(); } draw(); },
 };
+// =====================================================================
+//  Trystero 0.21.8 (nostr strategy) + @noble/secp256k1 3.3.0, bundled in so online play
+//  needs no CDN. Patched for SLAM WARS: relay sockets that reconnect re-send their
+//  subscriptions, quiet (zombie) relay sockets are reopened, and the WebRTC offer pool
+//  keeps being refreshed after a room is left.
+// ---------------------------------------------------------------------
+//  Copyright (c) 2021 Dan Motzenbecker
+//
+//  Permission is hereby granted, free of charge, to any person
+//  obtaining a copy of this software and associated documentation
+//  files (the "Software"), to deal in the Software without
+//  restriction, including without limitation the rights to use,
+//  copy, modify, merge, publish, distribute, sublicense, and/or sell
+//  copies of the Software, and to permit persons to whom the
+//  Software is furnished to do so, subject to the following
+//  conditions:
+//
+//  The above copyright notice and this permission notice shall be
+//  included in all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+//  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+//  OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+//  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+//  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+//  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+//  OTHER DEALINGS IN THE SOFTWARE.
+// ---------------------------------------------------------------------
+//  The MIT License (MIT)
+//
+//  Copyright (c) 2019 Paul Miller (https://paulmillr.com)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the “Software”), to deal
+//  in the Software without restriction, including without limitation the rights
+//  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+//  copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+//  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+//  THE SOFTWARE.
+// =====================================================================
+var TRYSTERO_NOSTR=null;try{TRYSTERO_NOSTR=(()=>{var Pe=Object.defineProperty;var ln=Object.getOwnPropertyDescriptor;var un=Object.getOwnPropertyNames;var yn=Object.prototype.hasOwnProperty;var dn=(e,t,n)=>t in e?Pe(e,t,{enumerable:!0,configurable:!0,writable:!0,value:n}):e[t]=n;var hn=(e,t)=>{for(var n in t)Pe(e,n,{get:t[n],enumerable:!0})},pn=(e,t,n,o)=>{if(t&&typeof t=="object"||typeof t=="function")for(let r of un(t))!yn.call(e,r)&&r!==n&&Pe(e,r,{get:()=>t[r],enumerable:!(o=ln(t,r))||o.enumerable});return e};var gn=e=>pn(Pe({},"__esModule",{value:!0}),e);var ce=(e,t,n)=>dn(e,typeof t!="symbol"?t+"":t,n);var Qn={};hn(Qn,{joinRoom:()=>an,selfId:()=>H});var Je=Object.freeze,q=0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2fn,pe=0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n,ht=0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n,pt=0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n,wn=Je({p:q,n:pe,h:1n,a:0n,b:7n,Gx:ht,Gy:pt}),j=32,st=e=>e instanceof Uint8Array||ArrayBuffer.isView(e)&&e.constructor.name==="Uint8Array"&&e.BYTES_PER_ELEMENT===1,C=(e,t,n="")=>{if(st(e)&&(t===void 0||e.length===t))return e;let o=st(e),r=t!==void 0?` of length ${t}`:"",s=o?`length=${e.length}`:`type=${typeof e}`,u=(n?`"${n}" `:"")+"expected Uint8Array"+r+", got "+s;throw o?new RangeError(u):new TypeError(u)},ct=(e,t)=>{if(typeof e!="boolean")throw new TypeError(`"${t}" expected boolean, got type=${typeof e}`);return e},mn=e=>Uint8Array.from(e),$e=(e,t,n)=>mn(C(e,n,t)),gt=(e,t)=>e.toString(16).padStart(t,"0"),bn=Array.from({length:256},(e,t)=>gt(t,2)),wt=e=>{let t=[],n="";for(let o of C(e))t.push(bn[o]),t.length===4096&&(n+=t.join(""),t.length=0);return n+t.join("")},mt=e=>{let t="hex invalid";if(typeof e!="string")throw new TypeError(t);if(e.length%2||!/^[\da-f]*$/i.test(e))throw new RangeError(t);let n=new Uint8Array(e.length/2);for(let o=0,r=0;o<n.length;o++,r+=2){let s=e.charCodeAt(r),u=e.charCodeAt(r+1);n[o]=((s&15)+(s>>6)*9)*16+(u&15)+(u>>6)*9}return n},at=()=>{let e=globalThis?.crypto?.subtle;if(e)return e;throw new Error("crypto.subtle must be defined, consider polyfill")},ie=(...e)=>{let t=0;for(let r of e)t+=C(r).length;let n=new Uint8Array(t),o=0;for(let r of e)n.set(r,o),o+=r.length;return n},Ze=(e=j)=>{if(typeof e!="number")throw new TypeError('"len" expected number, got '+typeof e);if(!Number.isSafeInteger(e)||e<0)throw new RangeError('"len" expected non-negative safe integer, got '+e);let t=globalThis?.crypto;if(typeof t?.getRandomValues!="function")throw new Error("crypto.getRandomValues must be defined, consider polyfill");return t.getRandomValues(new Uint8Array(e))},xn=BigInt,ge=(e,t,n,o="bad number: out of range")=>{if(typeof e!="bigint")throw new TypeError("bad number: expected bigint, got "+typeof e);if(t<=e&&e<n)return e;throw new RangeError(o)},l=(e,t=q)=>(e%=t)>=0n?e:t+e,Re=e=>l(e,pe),An=(e,t)=>{if(e===0n)throw new Error("invert: expected non-zero number");if(t<=1n)throw new Error("invert: expected modulus > 1, got "+t);let n=l(e,t),o=t,r=0n,s=1n;for(;n!==0n;){let h=o/n,d=o-n*h,b=r-s*h;o=n,n=d,r=s,s=b}if(o!==1n)throw new Error("invert: does not exist");return l(r,t)},bt=e=>{let t=kn[e];if(typeof t!="function")throw new Error("hashes."+e+" not set");return t},it=(e,t,n)=>C(bt(e)(t,n),j,"digest"),ft=async(e,t,n)=>C(await bt(e)(t,n),j,"digest");var He=e=>{if(e instanceof F)return e;throw new TypeError("Point expected")},Ke="bad point: not on curve",xt=e=>l(l(e*e)*e+7n),lt=e=>ge(e,0n,q),he=e=>ge(e,1n,q),At=e=>ge(e,1n,pe),Ue=e=>!(e&1n),En=e=>Uint8Array.of(Ue(e)?2:3),Et=e=>{let t=xt(he(e)),n=1n;for(let o=t,r=(q+1n)/4n;r>0n;r>>=1n)r&1n&&(n=n*o%q),o=o*o%q;if(l(n*n)!==t)throw new Error("sqrt invalid");return new F(e,Ue(n)?n:l(-n),1n)},X=class X{constructor(t,n,o){ce(this,"X");ce(this,"Y");ce(this,"Z");this.X=lt(t),this.Y=he(n),this.Z=lt(o),Je(this)}static CURVE(){return wn}static fromAffine(t){let{x:n,y:o}=t;return n===0n&&o===0n?ae:new X(n,o,1n)}static fromBytes(t){C(t);let n=t.length,o=t[0],r=Be(t,1,33);try{if(n===33&&(o===2||o===3)){let s=Et(r);return o===3?s.negate():s}if(n===65&&o===4)return new X(r,Be(t,33,65),1n).assertValidity()}catch{throw new Error(Ke)}throw new Error(Ke)}static fromHex(t){return X.fromBytes(mt(t))}get x(){return this.toAffine().x}get y(){return this.toAffine().y}equals(t){let{X:n,Y:o,Z:r}=this,{X:s,Y:u,Z:h}=He(t);return l(n*h)===l(s*r)&&l(o*h)===l(u*r)}is0(){return this.Z===0n}negate(){return new X(this.X,l(-this.Y),this.Z)}double(){return this.add(this)}add(t){let{X:n,Y:o,Z:r}=this,{X:s,Y:u,Z:h}=He(t),d=0n,b=7n,g=0n,a=0n,f=0n,x=l(b*3n),S=l(n*s),k=l(o*u),P=l(r*h),$=l(n+o),T=l(s+u);$=l($*T),T=l(S+k),$=l($-T),T=l(n+r);let M=l(s+h);return T=l(T*M),M=l(S+P),T=l(T-M),M=l(o+r),g=l(u+h),M=l(M*g),g=l(k+P),M=l(M-g),f=l(d*T),g=l(x*P),f=l(g+f),g=l(k-f),f=l(k+f),a=l(g*f),k=l(S+S),k=l(k+S),P=l(d*P),T=l(x*T),k=l(k+P),P=l(S-P),P=l(d*P),T=l(T+P),S=l(k*T),a=l(a+S),S=l(M*T),g=l($*g),g=l(g-S),S=l($*k),f=l(M*f),f=l(f+S),new X(g,a,f)}subtract(t){return this.add(He(t).negate())}multiply(t,n=!0){if(ct(n,"safe"),!n&&t===0n)return ae;if(At(t),t===1n)return this;if(this.equals(fe))return _n(t).p;let o=ae,r=ae,s=this;for(let u=0;n?u<256:t>0n;u++)t&1n?o=o.add(s):n&&(r=r.add(s)),s=s.double(),t>>=1n;return o}multiplyUnsafe(t){return this.multiply(t,!1)}toAffine(){let{X:t,Y:n,Z:o}=this;if(o===0n)return{x:0n,y:0n};if(o===1n)return{x:t,y:n};let r=An(o,q);if(l(o*r)!==1n)throw new Error("inverse invalid");return{x:l(t*r),y:l(n*r)}}assertValidity(){if(this.is0())throw new RangeError("bad point: ZERO");let{x:t,y:n}=this.toAffine();if(he(t),he(n),l(n*n)!==xt(t))throw new RangeError(Ke);return this}toBytes(t=!0){ct(t,"isCompressed");let{x:n,y:o}=this.assertValidity().toAffine(),r=Y(n);return t?ie(En(o),r):ie(Uint8Array.of(4),r,Y(o))}toHex(t){return wt(this.toBytes(t))}};ce(X,"BASE"),ce(X,"ZERO");var F=X,fe=new F(ht,pt,1n),ae=new F(0n,1n,0n);F.BASE=fe;F.ZERO=ae;var Sn=(e,t,n)=>fe.multiply(t,!1).add(e.multiply(n,!1)).assertValidity(),ne=e=>xn("0x"+(wt(e)||"0")),Be=(e,t,n)=>ne(e.subarray(t,n)),Y=e=>mt(gt(ge(e,0n,2n**256n),j*2)),Tn=e=>{let t=ne(C(e,j,"secret key"));return ge(t,1n,pe,"invalid secret key: outside of range")};var ut="SHA-256",kn={hmacSha256Async:async(e,t)=>{C(e,void 0,"key");let n=at(),o=$e(t,"message");try{let r={name:"HMAC",hash:ut,length:e.length*8},s=await n.importKey("raw",e,r,!1,["sign"]);return new Uint8Array(await n.sign("HMAC",s,o))}finally{o.fill(0)}},hmacSha256:void 0,sha256Async:async e=>new Uint8Array(await at().digest(ut,C(e,void 0,"message"))),sha256:void 0};var vn=e=>{if(e=e===void 0?Ze(48):e,C(e),e.length<48||e.length>1024)throw new RangeError("expected 48-1024b");let t=l(ne(e),pe-1n);return Y(t+1n)},Pn=e=>t=>{let n=vn(t);return{secretKey:n,publicKey:e(n)}};var St=e=>Uint8Array.from("BIP0340/"+e,t=>t.charCodeAt(0)),Ve=(e,...t)=>{let n=it("sha256",St(e));return it("sha256",ie(n,n,...t))},Ie=(e,...t)=>ft("sha256Async",St(e)).then(n=>ft("sha256Async",ie(n,n,...t))),Ge=e=>{let t=Tn(e),n=fe.multiply(t),{x:o,y:r}=n.assertValidity().toAffine(),s=Ue(r)?t:Re(-t),u=Y(o);return{d:s,px:u}},Xe=e=>Re(ne(e)),Tt=(...e)=>Xe(Ve("challenge",...e)),kt=async(...e)=>Xe(await Ie("challenge",...e)),vt=e=>Ge(e).px,Bn=Pn(vt),Pt=(e,t,n)=>{let o=$e(e,"message"),{px:r,d:s}=Ge(t);return{m:o,px:r,d:s,a:$e(n,"auxRand",j)}},Bt=e=>{let t=Xe(e);if(t===0n)throw new Error("sign failed: k is zero");let{px:n,d:o}=Ge(Y(t));return{rx:n,k:o}},Rt=(e,t,n,o)=>ie(t,Y(Re(e+n*o))),Ut="invalid signature produced",Rn=(e,t,n=Ze(j))=>{let{m:o,px:r,d:s,a:u}=Pt(e,t,n),h=Y(s^ne(Ve("aux",u))),{rx:d,k:b}=Bt(Ve("nonce",h,r,o)),g=Rt(b,d,Tt(d,r,o),s);if(!Mt(g,o,r))throw new Error(Ut);return g},Un=async(e,t,n=Ze(j))=>{let{m:o,px:r,d:s,a:u}=Pt(e,t,n),h=Y(s^ne(await Ie("aux",u))),{rx:d,k:b}=Bt(await Ie("nonce",h,r,o)),g=Rt(b,d,await kt(d,r,o),s);if(!await _t(g,o,r))throw new Error(Ut);return g},On=(e,t)=>e instanceof Promise?e.then(t):t(e),Ot=(e,t,n,o)=>{let r=C(e,64,"signature"),s=C(t,void 0,"message"),u=C(n,j,"publicKey"),h,d,b,g;try{let a=ne(u);h=Et(a),d=he(Be(r,0,j)),b=At(Be(r,j,64)),g=ie(Y(d),u,s)}catch{return!1}return On(o(g),a=>{try{let{x:f,y:x}=Sn(h,b,Re(-a)).toAffine();return!(!Ue(x)||f!==d)}catch{return!1}})},Mt=(e,t,n)=>Ot(e,t,n,Tt),_t=async(e,t,n)=>Ot(e,t,n,kt),Ye=Je({keygen:Bn,getPublicKey:vt,sign:Rn,verify:Mt,signAsync:Un,verifyAsync:_t}),Mn=()=>{let e=[],t=fe,n=t;for(let o=0;o<33;o++){n=t,e.push(n);for(let r=1;r<128;r++)n=n.add(t),e.push(n);t=n.double()}return e},yt,dt=(e,t)=>{let n=t.negate();return e?n:t},_n=e=>{let t=yt||(yt=Mn()),n=ae,o=fe;for(let r=0;r<33;r++){let s=Number(e&255n);e>>=8n,s>128&&(s-=256,e+=1n);let u=r*128,h=u+Math.abs(s)-1,d=r%2!==0,b=s<0;s===0?o=o.add(dt(d,t[u])):n=n.add(dt(b,t[h]))}if(e!==0n)throw new Error("invalid wnaf");return{p:n,f:o}};var{floor:ze,random:Ln,sin:Cn}=Math,W="Trystero",Q=(e,t)=>Array(e).fill().map(t),Lt="0123456789AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz",Oe=e=>Q(e,()=>Lt[ze(Ln()*Lt.length)]).join(""),H=Oe(20),V=Promise.all.bind(Promise),Dt=typeof window<"u",{entries:Me,fromEntries:qe,keys:Nt}=Object,z=()=>{},K=e=>new Error(`${W}: ${e}`),Dn=new TextEncoder,Nn=new TextDecoder,ee=e=>Dn.encode(e),le=e=>Nn.decode(e),_e=e=>e.reduce((t,n)=>t+n.toString(16).padStart(2,"0"),""),we=(...e)=>e.join("@"),jn=(e,t)=>{let n=[...e],o=()=>{let s=Cn(t++)*1e4;return s-ze(s)},r=n.length;for(;r;){let s=ze(o()*r--);[n[r],n[s]]=[n[s],n[r]]}return n},jt=(e,t,n,o)=>(e.relayUrls||(o?jn(t,Fe(e.appId)):t)).slice(0,e.relayUrls?e.relayUrls.length:e.relayRedundancy||n),N=JSON.stringify,oe=JSON.parse,Fe=(e,t=Number.MAX_SAFE_INTEGER)=>e.split("").reduce((n,o)=>n+o.charCodeAt(0),0)%t,Ct=3333,re={},Hn=2e4,Ht=(e,t)=>{let n={subs:new Map,lastRx:Date.now(),lastTx:0},o=!1,r=()=>{let s=new WebSocket(e);s.onclose=()=>{n.socket===s&&(re[e]??(re[e]=Ct),setTimeout(r,re[e]),re[e]=Math.min(re[e]*2,3e4))},s.onmessage=h=>{n.lastRx=Date.now(),t(h.data)},n.socket=s,n.url=s.url;let u=new Promise(h=>s.onopen=()=>{n.lastRx=Date.now(),o&&n.subs.forEach(d=>s.send(d)),o=!0,h(n),re[e]=Ct});n.ready||(n.ready=u),n.send=h=>{s.readyState===1&&(s.send(h),n.lastTx=Date.now())}};return r(),setInterval(()=>{let s=n.socket;if(s.readyState===1&&n.lastTx>n.lastRx&&Date.now()-n.lastRx>Hn){s.onclose=null;try{s.close()}catch{}setTimeout(r,500)}},5e3),n},Kt=e=>()=>qe(Me(e).map(([t,n])=>[t,n.socket]));var Qe="AES-GCM",We={},Kn=e=>btoa(String.fromCharCode.apply(null,new Uint8Array(e))),$n=e=>{let t=atob(e);return new Uint8Array(t.length).map((n,o)=>t.charCodeAt(o)).buffer},et=async(e,t)=>new Uint8Array(await crypto.subtle.digest(e,ee(t))),me=async e=>We[e]||(We[e]=Array.from(await et("SHA-1",e)).map(t=>t.toString(36)).join("")),$t=async(e,t,n)=>crypto.subtle.importKey("raw",await crypto.subtle.digest({name:"SHA-256"},ee(`${e}:${t}:${n}`)),{name:Qe},!1,["encrypt","decrypt"]),Vt="$",It=",",Jt=async(e,t)=>{let n=crypto.getRandomValues(new Uint8Array(16));return n.join(It)+Vt+Kn(await crypto.subtle.encrypt({name:Qe,iv:n},await e,ee(t)))},Zt=async(e,t)=>{let[n,o]=t.split(Vt);return le(await crypto.subtle.decrypt({name:Qe,iv:new Uint8Array(n.split(It))},await e,$n(o)))};var Vn=5e3,Gt="icegatheringstatechange",Xt="offer",In="answer",tt=(e,{rtcConfig:t,rtcPolyfill:n,turnConfig:o})=>{let r=new(n||RTCPeerConnection)({iceServers:Jn.concat(o||[]),...t}),s={},u=!1,h=!1,d=null,b=a=>{a.binaryType="arraybuffer",a.bufferedAmountLowThreshold=65535,a.onmessage=f=>s.data?.(f.data),a.onopen=()=>s.connect?.(),a.onclose=()=>s.close?.(),a.onerror=f=>s.error?.(f)},g=a=>Promise.race([new Promise(f=>{let x=()=>{a.iceGatheringState==="complete"&&(a.removeEventListener(Gt,x),f())};a.addEventListener(Gt,x),x()}),new Promise(f=>setTimeout(f,Vn))]).then(()=>({type:a.localDescription.type,sdp:a.localDescription.sdp.replace(/a=ice-options:trickle\s\n/g,"")}));return e?(d=r.createDataChannel("data"),b(d)):r.ondatachannel=({channel:a})=>{d=a,b(a)},r.onnegotiationneeded=async()=>{try{u=!0,await r.setLocalDescription();let a=await g(r);s.signal?.(a)}catch(a){s.error?.(a)}finally{u=!1}},r.onconnectionstatechange=()=>{["disconnected","failed","closed"].includes(r.connectionState)&&s.close?.()},r.ontrack=a=>{s.track?.(a.track,a.streams[0]),s.stream?.(a.streams[0])},r.onremovestream=a=>s.stream?.(a.stream),e&&(r.canTrickleIceCandidates||r.onnegotiationneeded()),{created:Date.now(),connection:r,get channel(){return d},get isDead(){return r.connectionState==="closed"},async signal(a){if(!(d?.readyState==="open"&&!a.sdp?.includes("a=rtpmap")))try{if(a.type===Xt){if(u||r.signalingState!=="stable"&&!h){if(e)return;await V([r.setLocalDescription({type:"rollback"}),r.setRemoteDescription(a)])}else await r.setRemoteDescription(a);await r.setLocalDescription();let f=await g(r);return s.signal?.(f),f}else if(a.type===In){h=!0;try{await r.setRemoteDescription(a)}finally{h=!1}}}catch(f){s.error?.(f)}},sendData:a=>d.send(a),destroy:()=>{d?.close(),r.close(),u=!1,h=!1},setHandlers:a=>Object.assign(s,a),offerPromise:e?new Promise(a=>s.signal=f=>{f.type===Xt&&a(f)}):Promise.resolve(),addStream:a=>a.getTracks().forEach(f=>r.addTrack(f,a)),removeStream:a=>r.getSenders().filter(f=>a.getTracks().includes(f.track)).forEach(f=>r.removeTrack(f)),addTrack:(a,f)=>r.addTrack(a,f),removeTrack:a=>{let f=r.getSenders().find(x=>x.track===a);f&&r.removeTrack(f)},replaceTrack:(a,f)=>{let x=r.getSenders().find(S=>S.track===a);if(x)return x.replaceTrack(f)}}},Jn=[...Q(3,(e,t)=>`stun:stun${t||""}.l.google.com:19302`),"stun:stun.cloudflare.com:3478"].map(e=>({urls:e}));var Zn=Object.getPrototypeOf(Uint8Array),Ce=12,zt=0,De=zt+Ce,Ne=De+1,be=Ne+1,xe=be+1,se=16*2**10-xe,Le=255,Yt="bufferedamountlow",ue=e=>"@_"+e,qt=(e,t,n)=>{let o={},r={},s={},u={},h={},d={},b={},g={onPeerJoin:z,onPeerLeave:z,onPeerStream:z,onPeerTrack:z},a=(c,y)=>(c?Array.isArray(c)?c:[c]:Nt(o)).flatMap(w=>{let m=o[w];return m?y(w,m):(console.warn(`${W}: no peer with id ${w} found`),[])}),f=c=>{o[c]&&(o[c].destroy(),delete o[c],delete u[c],delete h[c],g.onPeerLeave(c),t(c))},x=c=>{if(r[c])return s[c];if(!c)throw K("action type argument is required");let y=ee(c);if(y.byteLength>Ce)throw K(`action type string "${c}" (${y.byteLength}b) exceeds byte limit (${Ce}). Hint: choose a shorter name.`);let w=new Uint8Array(Ce);w.set(y);let m=0;return r[c]={onComplete:z,onProgress:z,setOnComplete:i=>r[c]={...r[c],onComplete:i},setOnProgress:i=>r[c]={...r[c],onProgress:i},send:async(i,p,A,L)=>{if(A&&typeof A!="object")throw K("action meta argument must be an object");let U=typeof i;if(U==="undefined")throw K("action data cannot be undefined");let I=U!=="string",E=i instanceof Blob,J=E||i instanceof ArrayBuffer||i instanceof Zn;if(A&&!J)throw K("action meta argument can only be used with binary data");let _=J?new Uint8Array(E?await i.arrayBuffer():i):ee(I?N(i):i),D=A?ee(N(A)):null,v=Math.ceil(_.byteLength/se)+(A?1:0)||1,B=Q(v,(O,R)=>{let Z=R===v-1,te=A&&R===0,G=new Uint8Array(xe+(te?D.byteLength:Z?_.byteLength-se*(v-(A?2:1)):se));return G.set(w),G.set([m],De),G.set([Z|te<<1|J<<2|I<<3],Ne),G.set([Math.round((R+1)/v*Le)],be),G.set(A?te?D:_.subarray((R-1)*se,R*se):_.subarray(R*se,(R+1)*se),xe),G});return m=m+1&Le,V(a(p,async(O,R)=>{let{channel:Z}=R,te=0;for(;te<v;){let G=B[te];if(Z.bufferedAmount>Z.bufferedAmountLowThreshold&&await new Promise(fn=>{let ot=()=>{Z.removeEventListener(Yt,ot),fn()};Z.addEventListener(Yt,ot)}),!o[O])break;R.sendData(G),te++,L?.(G[be]/Le,O,A)}}))}},s[c]||(s[c]=[r[c].send,r[c].setOnComplete,r[c].setOnProgress])},S=(c,y)=>{var v,B;let w=new Uint8Array(y),m=le(w.subarray(zt,De)).replaceAll("\0",""),[i]=w.subarray(De,Ne),[p]=w.subarray(Ne,be),[A]=w.subarray(be,xe),L=w.subarray(xe),U=!!(p&1),I=!!(p&2),E=!!(p&4),J=!!(p&8);if(!r[m]){console.warn(`${W}: received message with unregistered type (${m})`);return}u[c]||(u[c]={}),(v=u[c])[m]||(v[m]={});let _=(B=u[c][m])[i]||(B[i]={chunks:[]});if(I?_.meta=oe(le(L)):_.chunks.push(L),r[m].onProgress(A/Le,c,_.meta),!U)return;let D=new Uint8Array(_.chunks.reduce((O,R)=>O+R.byteLength,0));if(_.chunks.reduce((O,R)=>(D.set(R,O),O+R.byteLength),0),delete u[c][m][i],E)r[m].onComplete(D,c,_.meta);else{let O=le(D);r[m].onComplete(J?oe(O):O,c)}},k=async()=>{await ve(""),await new Promise(c=>setTimeout(c,99)),Me(o).forEach(([c,y])=>{y.destroy(),delete o[c]}),n()},[P,$]=x(ue("ping")),[T,M]=x(ue("pong")),[Ee,Se]=x(ue("signal")),[ye,de]=x(ue("stream")),[Te,ke]=x(ue("track")),[ve,je]=x(ue("leave"));return e((c,y)=>{o[y]||(o[y]=c,c.setHandlers({data:w=>S(y,w),stream:w=>{g.onPeerStream(w,y,d[y]),delete d[y]},track:(w,m)=>{g.onPeerTrack(w,m,y,b[y]),delete b[y]},signal:w=>Ee(w,y),close:()=>f(y),error:w=>{console.error(w),f(y)}}),g.onPeerJoin(y))}),$((c,y)=>T("",y)),M((c,y)=>{h[y]?.(),delete h[y]}),Se((c,y)=>o[y]?.signal(c)),de((c,y)=>d[y]=c),ke((c,y)=>b[y]=c),je((c,y)=>f(y)),Dt&&addEventListener("beforeunload",k),{makeAction:x,leave:k,ping:async c=>{if(!c)throw K("ping() must be called with target peer ID");let y=Date.now();return P("",c),await new Promise(w=>h[c]=w),Date.now()-y},getPeers:()=>qe(Me(o).map(([c,y])=>[c,y.connection])),addStream:(c,y,w)=>a(y,async(m,i)=>{w&&await ye(w,m),i.addStream(c)}),removeStream:(c,y)=>a(y,(w,m)=>m.removeStream(c)),addTrack:(c,y,w,m)=>a(w,async(i,p)=>{m&&await Te(m,i),p.addTrack(c,y)}),removeTrack:(c,y)=>a(y,(w,m)=>m.removeTrack(c)),replaceTrack:(c,y,w,m)=>a(w,async(i,p)=>{m&&await Te(m,i),p.replaceTrack(c,y)}),onPeerJoin:c=>g.onPeerJoin=c,onPeerLeave:c=>g.onPeerLeave=c,onPeerStream:c=>g.onPeerStream=c,onPeerTrack:c=>g.onPeerTrack=c}};var Gn=20,Xn=5333,Ft=57333,Wt=({init:e,subscribe:t,announce:n})=>{let o={},r=!1,s,u,h;return(d,b,g)=>{let{appId:a}=d;if(o[a]?.[b])return o[a][b];let f={},x={},S=we(W,a,b),k=me(S),P=me(we(S,H)),$=$t(d.password||"",a,b),T=i=>async p=>({type:p.type,sdp:await i($,p.sdp)}),M=T(Zt),Ee=T(Jt),Se=()=>tt(!0,d),ye=(i,p,A)=>{if(x[p]){x[p]!==i&&i.destroy();return}x[p]=i,m(i,p),f[p]?.forEach((L,U)=>{U!==A&&L.destroy()}),delete f[p]},de=(i,p)=>{x[p]===i&&delete x[p]},Te=(i,p)=>{if(x[i])return;let A=f[i]?.[p];A&&(delete f[i][p],A.destroy())},ke=i=>(u.push(...Q(i,Se)),V(u.splice(0,i).map(p=>p.offerPromise.then(Ee).then(A=>({peer:p,offer:A}))))),ve=(i,p)=>g?.({error:`incorrect password (${d.password}) when decrypting ${p}`,appId:a,peerId:i,roomId:b}),je=i=>async(p,A,L)=>{let[U,I]=await V([k,P]);if(p!==U&&p!==I)return;let{peerId:E,offer:J,answer:_,peer:D}=typeof A=="string"?oe(A):A;if(!(E===H||x[E])){if(E&&!J&&!_){if(f[E]?.[i])return;let[[{peer:v,offer:B}],O]=await V([ke(1),me(we(S,E))]);f[E]||(f[E]=[]),f[E][i]=v,setTimeout(()=>Te(E,i),c[i]*.9),v.setHandlers({connect:()=>ye(v,E,i),close:()=>de(v,E)}),L(O,N({peerId:H,offer:B}))}else if(J){if(f[E]?.[i]&&H>E)return;let B=tt(!1,d);B.setHandlers({connect:()=>ye(B,E,i),close:()=>de(B,E)});let O;try{O=await M(J)}catch{ve(E,"offer");return}if(B.isDead)return;let[R,Z]=await V([me(we(S,E)),B.signal(O)]);L(R,N({peerId:H,answer:await Ee(Z)}))}else if(_){let v;try{v=await M(_)}catch{ve(E,"answer");return}if(D)D.setHandlers({connect:()=>ye(D,E,i),close:()=>de(D,E)}),D.signal(v);else{let B=f[E]?.[i];B&&!B.isDead&&B.signal(v)}}}};if(!d)throw K("requires a config map as the first argument");if(!a&&!d.firebaseApp)throw K("config map is missing appId field");if(!b)throw K("roomId argument required");if(!r){let i=e(d);u=Q(Gn,Se),s=Array.isArray(i)?i:[i],r=!0,h=setInterval(()=>u=u.filter(p=>{let A=Date.now()-p.created<Ft;return A||p.destroy(),A}),Ft*1.03)}let c=s.map(()=>Xn),y=[],w=s.map(async(i,p)=>t(await i,await k,await P,je(p),ke));V([k,P]).then(([i,p])=>{let A=async(L,U)=>{let I=await n(L,i,p);typeof I=="number"&&(c[U]=I),y[U]=setTimeout(()=>A(L,U),c[U])};w.forEach(async(L,U)=>{await L,A(await s[U],U)})});let m=z;return o[a]||(o[a]={}),o[a][b]=qt(i=>m=i,i=>delete x[i],()=>{delete o[a][b],y.forEach(clearTimeout),w.forEach(async i=>(await i)())})}};var nn={},Yn=5,rn="x",on="EVENT",{secretKey:zn,publicKey:qn}=Ye.keygen(),Fn=_e(qn),rt={},Ae={},nt={},sn=()=>Math.floor(Date.now()/1e3),cn=e=>nt[e]??(nt[e]=Fe(e,1e4)+2e4),Qt=async(e,t)=>{let n={kind:cn(e),tags:[[rn,e]],created_at:sn(),content:t,pubkey:Fn},o=await et("SHA-256",N([0,n.pubkey,n.created_at,n.kind,n.tags,n.content]));return N([on,{...n,id:_e(o),sig:_e(await Ye.signAsync(o,zn))}])},en=(e,t)=>(rt[e]=t,N(["REQ",e,{kinds:[cn(t)],since:sn(),["#"+rn]:[t]}])),tn=e=>(delete rt[e],N(["CLOSE",e])),an=Wt({init:e=>jt(e,Wn,Yn,!0).map(t=>{let n=Ht(t,o=>{let[r,s,u,h]=oe(o);if(r!==on){let d=`${W}: relay failure from ${n.url} - `;r==="NOTICE"?console.warn(d+s):r==="OK"&&!u&&console.warn(d+h);return}Ae[s]?.(rt[s],u.content)});return nn[t]=n,n.ready}),subscribe:(e,t,n,o)=>{let r=Oe(64),s=Oe(64);Ae[r]=Ae[s]=(d,b)=>o(d,b,async(g,a)=>e.send(await Qt(g,a)));let u=en(r,t),h=en(s,n);return e.subs?.set(r,u),e.subs?.set(s,h),e.send(u),e.send(h),()=>{e.subs?.delete(r),e.subs?.delete(s),e.send(tn(r)),e.send(tn(s)),delete Ae[r],delete Ae[s]}},announce:async(e,t)=>e.send(await Qt(t,N({peerId:H})))}),br=Kt(nn),Wn=["black.nostrcity.club","ftp.halifax.rwth-aachen.de/nostr","nos.lol","nostr.cool110.xyz","nostr.data.haus","nostr.sathoarder.com","nostr.vulpem.com","relay.agorist.space","relay.binaryrobot.com","relay.damus.io","relay.fountain.fm","relay.mostro.network","relay.nostraddress.com","relay.nostrdice.com","relay.nostromo.social","relay.oldenburg.cool","relay.verified-nostr.com","yabu.me/v2"].map(e=>"wss://"+e);return gn(Qn);})();}catch(e){console.warn("netcode unavailable",e)}
+/*! Bundled license information:
+
+@noble/secp256k1/index.js:
+  (*! noble-secp256k1 - MIT License (c) 2019 Paul Miller (paulmillr.com) *)
+*/
 
 // =====================================================================
 //  ONLINE QUICK MATCH: 1v1 over WebRTC data channels (Trystero / Nostr)
@@ -8997,8 +9055,8 @@ window.SLAMWARS = {
 //  BroadcastChannel stand-in instead of Trystero.
 // =====================================================================
 const NET_CONFIG = {
-  // pinned: trystero 0.21.x is the classic joinRoom / selfId / makeAction API
-  // (0.27 renamed most of it and dropped the /nostr entry point)
+  // fallback only (the patched library is bundled in): trystero 0.21.x is the classic
+  // joinRoom / selfId / makeAction API (0.27 renamed most of it and dropped /nostr)
   trystero: 'https://esm.sh/trystero@0.21.8/nostr',
   appId: 'slam-wars-89',
   lobby: 'quick-match-lobby',
@@ -9014,9 +9072,9 @@ const NET_CONFIG = {
   turnServers: [],
   sendEvery: 2, // fixed steps per snapshot (60 / 2 = 30 Hz)
   interp: 0.1, // guest playback delay (s)
-  timeout: 5, // seconds of silence before the link counts as dead
+  timeout: 8, // seconds of silence before the link counts as dead
 };
-const NET_PROTO = 1;
+const NET_PROTO = 2; // 2: the fighters load in slices behind a GET READY screen (ld handshake)
 const NET_SELECT_TIME = 30;
 
 // ---------------------------------------------------------------- local test link
@@ -9147,9 +9205,10 @@ const NET = {
   async loadLib() {
     this.phase = 'loading'; this.status = 'LOADING NETCODE...'; this.t0 = performance.now();
     try {
-      // ?net=local: same-browser test link. ?trystero=<url>: a self-hosted copy of the library.
+      // the netcode is bundled into this file (see 07c); ?net=local: same-browser test link;
+      // ?trystero=<url>: load another copy of the library instead
       const q = new URLSearchParams(location.search);
-      if (!this.lib) this.lib = q.get('net') === 'local' ? LocalNet : await import(q.get('trystero') || NET_CONFIG.trystero);
+      if (!this.lib) this.lib = q.get('net') === 'local' ? LocalNet : q.get('trystero') ? await import(q.get('trystero')) : TRYSTERO_NOSTR || await import(NET_CONFIG.trystero);
       if (!this.lib || typeof this.lib.joinRoom !== 'function') throw new Error('no joinRoom');
     } catch (e) {
       this.fail("COULDN'T LOAD THE NETCODE", 'CHECK YOUR INTERNET CONNECTION');
@@ -9221,9 +9280,19 @@ const NET = {
   matchActs() {
     return {
       hi: (d, from) => this.onHello(d, from),
-      sel: (d) => { this.rsel = clamp(d.i | 0, 0, ROSTER.length); this.rdone = netPick(d.d); if (this.rdone) BAKER.want(SPRITES[this.rdone], true); this.maybeGo(); },
-      go: (d) => { if (this.role === 'guest' && G.state === 'ONLINE_SELECT') { this.startOnline(d); this.send('rdy', {}); } },
-      rdy: () => { this.peerReady = true; },
+      sel: (d) => {
+        this.rsel = clamp(d.i | 0, 0, ROSTER.length); this.rdone = netPick(d.d);
+        if (this.rdone) ['', '_gear', '_gear2'].forEach((x, i) => BAKER.want(SPRITES[this.rdone + x], i === 0));
+        this.maybeGo();
+      },
+      go: (d) => {
+        if (this.role !== 'guest' || !d) return;
+        if (this.load && d.id === this.load.id) { this.send('ld', { id: this.load.id, k: r3(this.load.k) }); return; } // a repeat: say where we are again
+        if (G.state === 'ONLINE_SELECT') this.startOnline(d);
+      },
+      // loading progress of the other side's fighters (also proof of life while loading)
+      ld: (d) => { if (this.load && d && d.id === this.load.id) { this.load.rk = clamp(+d.k || 0, 0, 1); this.load.heard = true; } },
+      rdy: () => {},
       in: (d) => this.onInput(d),
       st: (d) => this.onState(d),
       hb: () => {},
@@ -9234,7 +9303,7 @@ const NET = {
       },
       rm: (d) => { this.rm.them = !!d.v; if (!d.v) this.drop('LEFT'); else this.maybeRematch(); },
       // either player skipped the entrances: the host snaps to the bell and tells the guest at once
-      sk: (d) => { if (this.role === 'host' && d && d.ev === 'skipEntrance' && G.match && G.match.online && G.match.phase === 'ENTRANCE') this.skipNow(G.match); },
+      sk: (d) => { if (this.role === 'host' && d && d.ev === 'skipEntrance' && G.match && G.match.online && G.match.phase === 'ENTRANCE' && !this.loading()) this.skipNow(G.match); },
       bye: () => this.drop('LEFT'),
     };
   },
@@ -9283,8 +9352,17 @@ const NET = {
       acts: this.matchActs(),
     });
   },
+  // ?relays=wss://a,wss://b : your own Nostr relays (self-hosting / testing); ?ice=none : no STUN (LAN only)
+  roomConfig() {
+    const q = new URLSearchParams(location.search), cfg = { appId: NET_CONFIG.appId };
+    const ice = q.get('ice') === 'none' ? [] : NET_CONFIG.iceServers.concat(NET_CONFIG.turnServers);
+    cfg.rtcConfig = { iceServers: ice };
+    const rl = (q.get('relays') || '').split(',').map((u) => u.trim()).filter((u) => /^wss?:\/\//.test(u));
+    if (rl.length) cfg.relayUrls = rl;
+    return cfg;
+  },
   openRoom(id, h) {
-    const room = this.lib.joinRoom({ appId: NET_CONFIG.appId, rtcConfig: { iceServers: NET_CONFIG.iceServers.concat(NET_CONFIG.turnServers) } }, id,
+    const room = this.lib.joinRoom(this.roomConfig(), id,
       (e) => this.fail('COULD NOT JOIN', (e && e.error ? String(e.error) : '').toUpperCase().slice(0, 40)));
     const acts = {};
     Object.keys(h.acts).forEach((name) => {
@@ -9324,7 +9402,7 @@ const NET = {
     NETREC.on = false;
     this.wake(false);
     const rs = [this.lobby, this.room];
-    this.lobby = this.room = null; this.linked = false; this.busy = false; this.pending = null;
+    this.lobby = this.room = null; this.linked = false; this.busy = false; this.pending = null; this.load = null; this.goMsg = null;
     rs.forEach((r) => r && r.leave());
   },
   reset() {
@@ -9343,7 +9421,10 @@ const NET = {
     if (now - this.lastHb > 1000) { this.lastHb = now; this.send('hb', {}); }
     // round-trip timestamp ping once a second (the HUD's signal bars)
     if (now - this.lastPing > 1000) { this.lastPing = now; this.send('pg', { t: now }); }
-    if (now - this.lastRx > NET_CONFIG.timeout * 1000) this.drop('TIMEOUT');
+    // picking a wrestler is not time-critical: give someone who glanced away longer
+    // (a real disconnect still shows up at once, through the peer leaving)
+    const limit = G.state === 'ONLINE_SELECT' ? 30 : NET_CONFIG.timeout;
+    if (now - this.lastRx > limit * 1000) this.drop('TIMEOUT');
   },
   // keep phones from dimming mid-match
   async wake(on) {
@@ -9358,7 +9439,9 @@ const NET = {
 
   // ------------------------------------------------------------ character select
   startSelect() {
-    this.rsel = 0; this.rdone = null; this.started = false; this.lastRx = performance.now();
+    this.rsel = 0; this.rdone = null; this.started = false; this.lastRx = performance.now(); this.load = null; this.goMsg = null;
+    // found while this tab was in the background: say so in the tab title until it's back
+    if (document.visibilityState === 'hidden') { this.title0 = this.title0 || document.title; document.title = '(!) OPPONENT FOUND - ' + this.title0; }
     setState('ONLINE_SELECT');
     G.selDone = 0;
     this.sendSel();
@@ -9369,7 +9452,8 @@ const NET = {
     if (this.role !== 'host' || this.started || !G.selDone || !this.rdone || G.state !== 'ONLINE_SELECT') return;
     this.started = true;
     const p = selDef().id, c = this.rdone;
-    const d = { p, c, v: pick([ALL_W[p].venue, ALL_W[c].venue]) };
+    const d = { p, c, v: pick([ALL_W[p].venue, ALL_W[c].venue]), id: Math.random().toString(36).slice(2, 10) };
+    this.goMsg = d;
     this.send('go', d);
     this.startOnline(d);
   },
@@ -9377,7 +9461,6 @@ const NET = {
     const pd = ALL_W[netPick(d.p)], cd0 = ALL_W[netPick(d.c)];
     if (!pd || !cd0) { this.drop('LEFT'); return; }
     const cd = d.p === d.c ? altDef(cd0) : cd0; // mirror match: player 2 in the alternate costume
-    readySheets(pd.id, cd.id);
     FX.reset();
     LOCAL_SIDE = this.role === 'guest' ? 1 : 0;
     G.pdef = LOCAL_SIDE ? cd : pd; // the side panels show your own move list
@@ -9387,24 +9470,66 @@ const NET = {
     MUSIC.stop(); SND.crowdLevel(0.3);
     this.ht = 0; this.evOut = []; this.stepN = 0; this.snaps = []; this.evq = []; this.pt = null; this.endT = 0;
     this.held = { mx: 0, my: 0, ang: 180, run: false }; this.clearPend(); this.remoteAng = 180;
-    this.peerReady = this.role === 'guest';
     this.rm = { me: null, them: null };
-    this.lastRx = performance.now();
+    this.lastRx = this.lastSnapAt = performance.now();
     NETREC.on = this.role === 'host';
     this.wake(true);
+    // the two fighters' sprite sheets are baked a slice at a time behind the GET READY
+    // screen - flushing them in one go froze a slow phone for long enough that the other
+    // side gave the link up for dead - and the host rings the bell only once both are done
+    this.beginLoad([pd.id, cd.id], String(d.id || ''));
+  },
+  beginLoad(ids, id) {
+    const sheets = [];
+    ids.forEach((x) => ['', '_gear', '_gear2'].forEach((sfx) => { const sh = SPRITES[x + sfx]; if (sh && !sheets.includes(sh)) sheets.push(sh); }));
+    if (SPRITES.ref) sheets.push(SPRITES.ref);
+    const total = sheets.reduce((a, sh) => a + sh.pending().length, 0);
+    this.load = { id, sheets, total: Math.max(1, total), left: total, k: total ? 0 : 1, rk: 0, heard: false, sentAt: -1e9, sentDone: false, goAt: performance.now(), t: 0 };
+  },
+  loadStep(dt, budget) {
+    const L = this.load;
+    L.t += dt;
+    if (L.left > 0 && performance.now() >= (L.nextBake || 0)) {
+      // most of the wall time goes to baking, the rest to the loop (heartbeats, the screen):
+      // the slower the frames come, the bigger each slice
+      const t0 = performance.now(), idle = L.bakeEnd ? t0 - L.bakeEnd : 16;
+      budget = clamp(idle * 2.3, budget, 250);
+      let left = 0;
+      for (const sh of L.sheets) {
+        const pend = sh.pending();
+        let i = 0;
+        while (i < pend.length && performance.now() - t0 < budget) { sh.get(pend[i][0], pend[i][1]); i++; }
+        left += pend.length - i;
+      }
+      L.left = left; L.k = 1 - left / L.total;
+      L.bakeEnd = performance.now(); L.nextBake = L.bakeEnd + 4;
+    }
+    const now = performance.now();
+    if (now - L.sentAt > 250 || (!L.left && !L.sentDone)) { L.sentAt = now; if (!L.left) L.sentDone = true; this.send('ld', { id: L.id, k: r3(L.k) }); }
+    // host: say 'go' again until the guest answers (a lost or early message never strands him)
+    if (this.role === 'host' && !L.heard && this.goMsg && now - L.goAt > 1000) { L.goAt = now; this.send('go', this.goMsg); }
+  },
+  // still getting ready: this side's fighters (and, for the host, the guest's too)
+  loading() {
+    const L = this.load;
+    if (!L) return false;
+    return L.left > 0 || (this.role === 'host' && L.rk < 1);
   },
 
   // ------------------------------------------------------------ the match
   matchStep(dt, m) {
+    if (this.load && this.loading()) {
+      this.loadStep(dt, 20);
+      // (someone who never gets ready - a page left in the background - is dropped)
+      if (this.load.t > 60) this.drop('TIMEOUT');
+      return;
+    }
     if (this.role === 'host') {
-      // hold the bell until the guest has built his side of the match
-      if (!this.peerReady && G.st < 4) return;
-      this.peerReady = true;
       if (m.phase === 'ENTRANCE') {
         if ((INPUT.anyAction() || INPUT.hit('run') || this.pend.z || this.pend.x || this.pend.c) && m.entrance.t > 0.4) { this.skipNow(m); }
         this.clearPend();
       }
-    } else if (m.phase === 'ENTRANCE' && !m.skipAsked && (INPUT.anyAction() || INPUT.hit('run'))) {
+    } else if (m.phase === 'ENTRANCE' && !m.skipAsked && this.snaps.length && (INPUT.anyAction() || INPUT.hit('run'))) {
       m.skipAsked = true;
       this.send('sk', { ev: 'skipEntrance' });
     }
@@ -9494,6 +9619,7 @@ const NET = {
     if (this.role !== 'guest' || !G.match || !G.match.online || !d || !d.w) return;
     if (this.snaps.length && d.ht < this.snaps[this.snaps.length - 1].ht) return;
     if (d.ev) d.ev.forEach((e) => this.evq.push(e));
+    this.lastSnapAt = performance.now();
     if (d.sk) { this.snaps = [d]; this.pt = d.ht; return; } // the entrances were skipped: jump straight to the bell
     this.snaps.push(d);
     if (this.snaps.length > 40) this.snaps.splice(0, this.snaps.length - 40);
@@ -9622,8 +9748,45 @@ const NET = {
     drawTextO(ctx, this.role === 'guest' ? '1P' : '2P', cx + 64, cy + 4, '#ff6060', 1, 'right');
   },
 };
-addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && NET.wantWake) NET.wake(true); });
+addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (NET.wantWake) NET.wake(true);
+  if (NET.title0) { document.title = NET.title0; NET.title0 = null; }
+});
 addEventListener('pagehide', () => { if (NET.room) NET.send('bye', {}); });
+
+// GET READY: both fighters loading (with the other side's progress), then - for the guest -
+// the moment before the host's first picture arrives; mid-match, a short stall is named
+// instead of the screen just freezing
+function drawNetWait(ctx, m) {
+  const L = NET.load, now = performance.now();
+  const waitHost = NET.role === 'guest' && L && !L.left && !NET.snaps.length;
+  if (L && (NET.loading() || waitHost)) {
+    ctx.setTransform(1, 0, 0, 1, Math.round((VW - W) / 2), 0);
+    ctx.fillStyle = 'rgba(0,0,12,0.72)'; ctx.fillRect(-(VW - W) / 2, 0, VW, H);
+    panel(ctx, 40, 200, W - 80, 214, 'rgba(8,8,30,0.96)', '#40e0ff', '#a0f0ff');
+    const hd = chromeText('GET READY!', 3, '#ffffff', '#ffd040', '#b03010');
+    ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), 214);
+    const me = localW(m), you = remoteW(m);
+    [[me, L.k, 'YOU'], [you, NET.role === 'host' || L.heard ? L.rk : 0, 'RIVAL']].forEach(([w, k, who], i) => {
+      const y = 262 + i * 58, P = PORTRAITS[w.id] || PORTRAITS[w.def.id];
+      if (P) { pxFrame(ctx, 58, y - 2, 44, 44, i ? '#ff6060' : '#60ff80'); ctx.drawImage(P, 60, y, 40, 40); }
+      drawTextS(ctx, who + '  ' + w.def.short, 112, y + 2, i ? '#ff9090' : '#80ffa0', 1);
+      pxRect(ctx, 112, y + 18, 222, 12, '#000'); pxRect(ctx, 113, y + 19, Math.round(220 * clamp(k, 0, 1)), 10, k >= 1 ? '#60ff80' : '#40a0ff');
+      drawText(ctx, k >= 1 ? 'READY!' : Math.floor(k * 100) + '%', 426, y + 20, k >= 1 ? '#60ff80' : '#ffffff', 1, 'right');
+    });
+    const msg = L.left ? 'LOADING THE FIGHTERS...' : 'WAITING FOR YOUR RIVAL...';
+    if (blink(2)) drawTextS(ctx, msg, W / 2, 392, '#ffd040', 1, 'center');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    return true;
+  }
+  // a hiccup mid-match: nothing new from the other side for a moment
+  if (m.phase !== 'MATCH_END' && NET.linked) {
+    const quiet = NET.role === 'guest' ? now - (NET.lastSnapAt || now) : now - NET.lastRx;
+    if (quiet > 1500 && blink(3)) drawTextO(ctx, 'WAITING FOR YOUR RIVAL...', VW / 2, 190, '#ffd040', 1, 'center');
+  }
+  return false;
+}
 
 // ---------------------------------------------------------------- online screens
 UPD.ONLINE_LOBBY = () => {
