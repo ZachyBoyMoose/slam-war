@@ -598,6 +598,7 @@ const VOICE_WORDS = {
   ring: [['R', 0.07], ['IH', 0.11], ['NG', 0.13]],
   the: [['DH', 0.04], ['AH', 0.07]],
   bell: [['B', 0.045], ['EH', 0.17], ['L', 0.22]],
+  woo: [['W', 0.09], ['UW', 0.62]],
 };
 
 const SFX = {
@@ -644,6 +645,29 @@ const SFX = {
     o.connect(g); g.connect(s.sfxBus);
     o.start(t); lfo.start(t); o.stop(t + 0.5); lfo.stop(t + 0.5);
     s.nz(0.05, 0.25 * v, 'bandpass', 700, 400, 2);
+  },
+  // ---- entrances
+  glass(s, v) { // breaking glass: the crack, then a shower of shards
+    s.nz(0.09, 0.95 * v, 'highpass', 3200, 1800, 0.7);
+    s.tone('square', 1900, 500, 0.06, 0.22 * v);
+    s.nz(0.4, 0.3 * v, 'bandpass', 6000, 3000, 2);
+    for (let i = 0; i < 16; i++) {
+      const w = 0.03 + Math.random() * 0.6;
+      s.tone('sine', rand(2600, 7400), 0, 0.05 + Math.random() * 0.1, 0.06 * v, w);
+      s.nz(0.04, 0.16 * v, 'bandpass', rand(4000, 9000), 0, 6, w);
+    }
+  },
+  toll(s, v) { // a deep church bell
+    s.fm(98, 1.41, 3.2, 3.4, 0.55 * v, 0, { index1: 0.15, rev: true });
+    s.fm(196, 2.76, 1.4, 2.4, 0.2 * v, 0, { index1: 0.1, rev: true });
+    s.fm(293, 2.0, 0.8, 1.6, 0.1 * v, 0.01, { rev: true });
+  },
+  thump(s, v) { // a heartbeat in the dark
+    s.tone('sine', 72, 40, 0.13, 0.75 * v);
+    s.tone('sine', 66, 36, 0.11, 0.55 * v, 0.21);
+  },
+  rip(s, v) { // cloth tearing
+    for (let i = 0; i < 6; i++) s.nz(0.05, 0.4 * v, 'bandpass', rand(1500, 3500), 0, 1.5, i * 0.035);
   },
   bell(s, v) { // single ring of the timekeeper's bell
     s.fm(1180, 1.41, 3.5, 1.1, 0.45 * v, 0, { index1: 0.2, rev: true });
@@ -806,6 +830,76 @@ const SONGS = {
     lead: mel('e5.3 d#5.3 d5.3 c#5.7 c5.8'),
     bass: [[0, midi('a1'), 8], [8, midi('f1'), 8], [16, midi('e1'), 12]],
     drums: { k: '', s: '', h: '' } },
+  // ---- entrance themes: a two-bar riff per wrestler, looping while he walks out
+  // (and again while he celebrates a win)
+  th_mercer: { bpm: 140, bars: 2, loop: true,
+    lead: mel('c5.2 eb5.2 g5.2 c6.2 bb5.4 g5.4 ab5.2 g5.2 f5.2 eb5.2 d5.4 b4.4'),
+    bass: bassLine(['c2', 'ab1']), arp: arps(['c4 eb4 g4', 'ab3 c4 eb4']),
+    drums: { k: 'x...x...x...x...', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' } },
+  th_brody: { bpm: 128, bars: 2, loop: true, inst: { lead: 'guitar' },
+    lead: mel('e2.2 e2.2 g2.2 e2.2 a2.2 e2.2 bb2.2 a2.2 e2.2 e2.2 g2.2 e2.2 d2.4 b1.4'),
+    bass: bassLine(['e1', 'e1'], [0, 0, 0, 0, 0, 0, 0, 0]),
+    drums: { k: 'x.x...x.x.x...x.', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' } },
+  th_dread: { bpm: 92, bars: 2, loop: true, inst: { lead: 'strings', arp: 'pluck', bass: 'organ' },
+    lead: mel('e4.8 f4.8 e4.8 bb3.8'),
+    arp: mel('e6.1 -.3 e6.1 -.3 f6.1 -.3 e6.1 -.3 e6.1 -.3 e6.1 -.3 f6.1 -.3 bb5.1 -.3'),
+    bass: [[0, midi('e2'), 16], [16, midi('e2'), 16]],
+    drums: { k: 'x.......x.......', s: '', h: '' } },
+  th_axe: { bpm: 118, bars: 2, loop: true, inst: { bass: 'punkbass', stab: 'bell', lead: 'guitar' },
+    bass: bassLine(['e1', 'e1'], [0, 0, 0, 0, 0, 0, 12, 0]),
+    lead: mel('e3.4 -.4 e3.2 g3.2 -.4 e3.4 -.4 bb3.2 a3.2 -.4'),
+    stab: [[0, midi('e5'), 2], [16, midi('f5'), 2]],
+    drums: { k: 'x...x...x...x...', s: '....x.......x...', h: '' } },
+  th_halcon: { bpm: 160, bars: 2, loop: true, inst: { lead: 'brass' },
+    lead: mel('g4.2 c5.2 e5.2 g5.4 e5.2 g5.2 a5.2 g5.2 e5.2 c5.4 d5.2 e5.2 f5.2 g5.2'),
+    bass: bassLine(['c2', 'g1'], [0, 7, 12, 7, 0, 7, 12, 7]),
+    drums: { k: 'x..x..x.x..x..x.', s: '....x.......x...', h: 'x.xxx.xxx.xxx.xx' } },
+  th_rex: { bpm: 126, bars: 2, loop: true, inst: { lead: 'guitar' },
+    lead: mel('a3.4 c#4.2 e4.6 d4.2 c#4.2 b3.4 a3.4 e4.4 a4.4'),
+    bass: bassLine(['a1', 'e1']),
+    drums: { k: 'x.....x.x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' } },
+  th_hank: { bpm: 112, bars: 2, loop: true, inst: { lead: 'pluck' },
+    lead: mel('e4.2 g4.2 a4.2 b4.4 a4.2 g4.2 e4.4 d4.2 e4.2 g4.2 e4.4 d4.2 b3.2'),
+    bass: bassLine(['e2', 'b1'], [0, 7, 0, 7, 0, 7, 0, 7]),
+    drums: { k: 'x.......x.......', s: '....x.......x...', h: '..x...x...x...x.' } },
+  th_kongo: { bpm: 100, bars: 2, loop: true, kit: 'taiko', inst: { lead: 'pluck' },
+    lead: mel('d5.2 f5.2 g5.2 a5.4 c6.2 a5.2 g5.4 f5.2 g5.2 d5.10'),
+    drums: { k: 'x..x....x.x.....', s: '....x.......x...', h: '' } },
+  th_kid: { bpm: 184, bars: 2, loop: true, inst: { bass: 'punkbass', stab: 'guitar' },
+    bass: bassLine(['e2', 'a1'], [0, 0, 0, 0, 0, 0, 0, 0]),
+    stab: stabs(['e3', 'a2'], [0, 4, 8, 12], 3),
+    lead: mel('b4.2 b4.2 a4.2 b4.2 -.8 d5.2 b4.2 a4.4 -.8'),
+    drums: { k: 'x...x...x...x...', s: '..x...x...x...x.', h: 'xxxxxxxxxxxxxxxx' } },
+  th_vance: { bpm: 132, bars: 2, loop: true, inst: { lead: 'brass', stab: 'brass' },
+    lead: mel('c5.2 c5.1 c5.1 g5.4 c5.2 e5.2 g5.4 c6.6 b5.2 a5.2 g5.2 e5.4'),
+    stab: stabs(['c4 e4 g4', 'f4 a4 c5'], [0, 8], 4), bass: bassLine(['c2', 'f1']),
+    drums: { k: 'x.....x.x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' } },
+  th_rocco: { bpm: 100, bars: 2, loop: true, kit: 'timp', inst: { lead: 'brass', stab: 'brass', bass: 'organ' },
+    lead: mel('g4.4 c5.4 e5.6 d5.2 c5.4 a4.4 g4.8'),
+    stab: stabs(['c4 e4 g4', 'f3 a3 c4'], [0, 4, 8, 12], 2),
+    bass: [[0, midi('c2'), 16], [16, midi('f1'), 8], [24, midi('g1'), 8]],
+    drums: { k: 'x.......x...x...', s: '', h: '' } },
+  th_flamont: { bpm: 76, bars: 2, loop: true, kit: 'timp', inst: { lead: 'brass', arp: 'strings', bass: 'organ' },
+    lead: mel('f4.4 c5.4 f5.4 a5.4 g5.8 c6.8'),
+    arp: [[0, midi('f3'), 16], [16, midi('c4'), 16]], bass: [[0, midi('f1'), 16], [16, midi('c2'), 16]],
+    drums: { k: 'x.x.x.x.........', s: '', h: '' } },
+  th_goliath: { bpm: 84, bars: 2, loop: true, kit: 'taiko', inst: { lead: 'brass', bass: 'organ' },
+    lead: mel('d3.8 f3.8 e3.8 a2.8'), bass: [[0, midi('d1'), 16], [16, midi('a0'), 16]],
+    drums: { k: 'x.......x.......', s: '', h: '' } },
+  th_hartwell: { bpm: 136, bars: 2, loop: true, inst: { lead: 'guitar' },
+    lead: mel('f#3.2 a3.2 b3.4 a3.2 b3.2 c#4.4 b3.2 a3.2 f#3.4 e3.4 f#3.4'),
+    arp: arps(['f#4 a4 c#5', 'd4 f#4 a4']), bass: bassLine(['f#1', 'd1']),
+    drums: { k: 'x...x...x...x...', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' } },
+  th_dallas: { bpm: 140, bars: 2, loop: true, inst: { lead: 'guitar' },
+    lead: mel('e2.2 e2.1 e2.1 g2.2 a2.2 e2.2 e2.1 e2.1 bb2.2 a2.2 e2.2 e2.1 e2.1 g2.2 a2.2 d3.4 b2.4'),
+    bass: bassLine(['e1', 'e1'], [0, 0, 0, 0, 0, 0, 0, 0]),
+    drums: { k: 'x.x...x.x.x...x.', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' } },
+  th_mortician: { bpm: 120, bars: 2, loop: true, inst: { lead: 'bell', bass: 'organ' },
+    lead: mel('e3.16 e3.16'), bass: [[0, midi('e2'), 16], [16, midi('b1'), 16]] },
+  th_dragon: { bpm: 150, bars: 2, loop: true, inst: { arp: 'pluck' },
+    lead: mel('a5.2 c6.2 d6.2 e6.2 g6.4 e6.2 d6.2 c6.2 a5.2 g5.4 a5.8'),
+    arp: arps(['a3 c4 e4', 'g3 c4 d4']), bass: bassLine(['a1', 'g1']),
+    drums: { k: 'x...x..xx...x...', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' } },
   gameover: { bpm: 90, bars: 2, loop: false,
     lead: mel('a4.4 g#4.4 g4.4 f#4.4 f4.16'),
     bass: [[0, midi('d2'), 16], [16, midi('a1'), 16]],
@@ -855,6 +949,37 @@ const MUSIC = {
   },
   voice(v, m, dur, when) {
     const f = mtof(m), b = SND.musBus;
+    // entrance themes pick their own instrument per part (song.inst: { lead: 'brass', ... })
+    const kind = (this.song && this.song.inst && this.song.inst[v]) || v;
+    if (kind === 'brass') { // bright square-wave brass with a little swell
+      SND.tone('sawtooth', f, f, dur * 0.92, 0.07, when, { bus: b, lp: 2300, a: 0.03 });
+      SND.tone('square', f * 1.006, f * 1.006, dur * 0.92, 0.05, when, { bus: b, lp: 3200, a: 0.02 });
+      return;
+    }
+    if (kind === 'guitar') { // overdriven power chord: root, fifth, octave
+      [1, 1.498, 2].forEach((r, i) => SND.tone('sawtooth', f * r, f * r * 0.996, Math.max(0.08, dur * 0.85), [0.085, 0.06, 0.04][i], when, { bus: b, lp: 1800 }));
+      return;
+    }
+    if (kind === 'punkbass') {
+      SND.tone('sawtooth', f, f, Math.min(dur, 0.2) * 0.9, 0.16, when, { bus: b, lp: 760 });
+      SND.tone('triangle', f, f, Math.min(dur, 0.2), 0.15, when, { bus: b });
+      return;
+    }
+    if (kind === 'bell') { // church bell
+      SND.fm(f, 1.41, 3.4, Math.max(1.4, dur), 0.22, when, { bus: b, index1: 0.2, rev: true });
+      SND.fm(f * 2, 2.76, 1.0, Math.max(0.9, dur * 0.7), 0.07, when, { bus: b, index1: 0.1 });
+      return;
+    }
+    if (kind === 'organ') { // held drone
+      [[1, 0.055, 'square'], [2, 0.03, 'sine'], [0.5, 0.045, 'sine'], [3, 0.015, 'sine']].forEach(([r, vv, w]) => SND.tone(w, f * r, f * r, dur * 0.98, vv, when, { bus: b, lp: 1500, a: 0.06 }));
+      return;
+    }
+    if (kind === 'pluck') { SND.fm(f, 2, 2.5, Math.min(0.5, dur * 0.9 + 0.05), 0.16, when, { bus: b, index1: 0.05, idur: 0.08 }); return; }
+    if (kind === 'strings') {
+      SND.tone('sawtooth', f, f, dur * 0.98, 0.05, when, { bus: b, lp: 1200, a: 0.12 });
+      SND.tone('sawtooth', f * 1.008, f * 1.008, dur * 0.98, 0.04, when, { bus: b, lp: 1100, a: 0.15 });
+      return;
+    }
     if (v === 'lead') {
       SND.fm(f, 1, 2.6, dur * 0.95, 0.24, when, { bus: b, index1: 0.9, idur: 0.25, a: 0.01 });
       SND.tone('square', f * 1.004, f * 1.004, dur * 0.9, 0.05, when, { bus: b, lp: 2600, a: 0.01 });
@@ -867,8 +992,14 @@ const MUSIC = {
       SND.fm(f, 3.5, 1.4, 0.12, 0.06, when, { bus: b, index1: 0.1 });
     }
   },
-  kick(w) { SND.tone('sine', 150, 42, 0.14, 0.55, w, { bus: SND.musBus }); },
+  kick(w) {
+    const kit = this.song && this.song.kit;
+    if (kit === 'taiko') { SND.tone('sine', 96, 46, 0.36, 0.7, w, { bus: SND.musBus }); SND.nz(0.12, 0.25, 'lowpass', 300, 120, 0.7, w, { bus: SND.musBus }); return; }
+    if (kit === 'timp') { SND.tone('sine', 84, 72, 0.6, 0.55, w, { bus: SND.musBus }); SND.nz(0.25, 0.12, 'lowpass', 400, 200, 0.7, w, { bus: SND.musBus }); return; }
+    SND.tone('sine', 150, 42, 0.14, 0.55, w, { bus: SND.musBus });
+  },
   snare(w) {
+    if (this.song && this.song.kit === 'taiko') { SND.nz(0.04, 0.3, 'bandpass', 1900, 1600, 3, w, { bus: SND.musBus }); return; } // rim clack
     SND.nz(0.12, 0.32, 'bandpass', 2200, 1600, 0.8, w, { bus: SND.musBus });
     SND.tone('triangle', 200, 140, 0.07, 0.25, w, { bus: SND.musBus });
   },
@@ -930,6 +1061,34 @@ const INPUT = {
     });
     window.addEventListener('blur', () => { this.down = {}; });
     window.addEventListener('pointerdown', () => SND.init());
+  },
+  // gamepads (standard mapping), polled once a frame and fed through press / release like
+  // the keyboard: d-pad or left stick = 8-way direction (as the touch stick), X = punch,
+  // A = kick, B = grab, Y / shoulders / triggers = run, START = start, SELECT = pause
+  padKeys: {},
+  pollPads() {
+    let list = [];
+    try { list = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) { list = []; }
+    const want = {};
+    for (const gp of list || []) {
+      if (!gp || !gp.connected) continue;
+      const b = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
+      let ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+      if (b(14)) ax = -1; if (b(15)) ax = 1; if (b(12)) ay = -1; if (b(13)) ay = 1;
+      if (Math.hypot(ax, ay) > 0.45) {
+        const sec = ((Math.round(Math.atan2(ay, ax) / (Math.PI / 4)) % 8) + 8) % 8;
+        [['right'], ['right', 'down'], ['down'], ['down', 'left'], ['left'], ['left', 'up'], ['up'], ['up', 'right']][sec].forEach((k) => (want[k] = true));
+      }
+      if (b(2)) want.punch = true;
+      if (b(0)) want.kick = true;
+      if (b(1)) want.grab = true;
+      if (b(3) || b(4) || b(5) || b(6) || b(7)) want.run = true;
+      if (b(9)) want.start = true;
+      if (b(8)) want.pause = true;
+    }
+    for (const k in want) if (!this.padKeys[k]) this.press(k);
+    for (const k in this.padKeys) if (!want[k]) this.release(k);
+    this.padKeys = want;
   },
   endFrame() { this.pressed = {}; this.anyPressed = false; this.dblTap = 0; },
   hit(k) { return !!this.pressed[k]; },
@@ -1129,6 +1288,27 @@ const POSES = {
   // walking the top rope: arms out for balance
   ropeWalk0: { t: 4, ln: [22, 4], lf: [-16, -28], an: [86, 98], af: [80, 92] },
   ropeWalk1: { t: 4, ln: [-16, -28], lf: [22, 4], an: [86, 98], af: [80, 92] },
+  // ---- entrances and celebrations
+  stepOver: { t: 6, ln: [104, 24], lf: [-4, -8], an: [70, 124], af: [46, 104] }, // a leg over the top rope
+  bow: { t: 36, h: 12, ln: [6, 0], lf: [-6, -4], an: [52, 150], af: [48, 146] }, // martial-arts bow, fist in palm
+  rip0: { t: -6, ln: [16, -4], lf: [-16, -18], an: [124, 224], af: [118, 218], as: [5, 5] }, // hands on the collar...
+  rip1: { t: -10, h: -12, ln: [18, -4], lf: [-18, -20], an: [104, 116], af: [-84, -70], as: [16, 16] }, // ...and torn apart
+  earcup: { t: 4, h: 10, ln: [16, 6], lf: [-16, -8], an: [150, 248], af: [28, 52] },
+  flex: { t: 0, ln: [16, 6], lf: [-16, -6], an: [92, 198], af: [86, 192], as: [13, 13] }, // double biceps
+  guitar: { t: 10, ln: [24, -14], lf: [-18, -28], an: [60, 96], af: [104, 64] }, // air guitar
+  kneelSlash: { t: 4, ln: [0, -90], lf: [6, -84], an: [112, 262], af: [40, 60], hy: 14.5 }, // throat slash
+  crane: { t: -4, ln: [74, -34], lf: [-2, -2], an: [158, 176], af: [150, 170], as: [17, 17] },
+  shiko0: { t: 12, ln: [96, 46], lf: [-12, -16], an: [62, 104], af: [56, 98], as: [8, 8] }, // sumo leg raise...
+  shiko1: { t: 16, ln: [58, -44], lf: [56, -46], an: [46, 104], af: [46, 104], ls: [12, 12] }, // ...and stomp
+  lasso: { t: 0, ln: [14, 6], lf: [-14, -6], an: [172, 214], af: [30, 56] },
+  raise0: { t: 0, ln: [10, 4], lf: [-10, -4], an: [118, 128], af: [112, 122], as: [12, 12] },
+  strut0: { t: 4, ln: [86, 8], lf: [-8, -14], an: [64, 126], af: [-30, 12] },
+  strut1: { t: 4, ln: [-8, -14], lf: [86, 8], an: [-30, 12], af: [64, 126] },
+  // taking off the entrance attire: a hand to the hat brim, the hat swept off and away,
+  // then (rip0, hands on the lapels) the coat shrugged back off the shoulders
+  doff0: { t: 2, h: 6, ln: [14, 4], lf: [-14, -8], an: [160, 228], af: [24, 44] },
+  doff1: { t: -4, ln: [16, 4], lf: [-16, -8], an: [128, 142], af: [20, 40], as: [9, 4] },
+  shrug: { t: -10, h: -6, ln: [16, -2], lf: [-16, -14], an: [-38, -22], af: [-44, -26], as: [11, 11] },
 };
 ['lieUp', 'lieDown', 'lieHooked', 'liePress', 'legsUp'].forEach((k) => { POSES[k].ko = 1; });
 const TUMBLE_BASE = { t: 0, ln: [24, -22], lf: [-8, -34], an: [124, 162], af: [104, 140], ag: 1 };
@@ -1244,7 +1424,9 @@ const FB_POSES = ['idle0', 'idle1', 'walk0', 'walk1', 'walk2', 'walk3', 'run0', 
   // corner work, springboards, flying running attacks
   'slump', 'mount0', 'mount1', 'spring', 'crossbody', 'dropkick', 'sitAir',
   // expansion signatures that can face the camera (the rest stay in profile)
-  'sitUp', 'ropeWalk0', 'ropeWalk1', 'upper', 'poke', 'choke2'];
+  'sitUp', 'ropeWalk0', 'ropeWalk1', 'upper', 'poke', 'choke2',
+  // entrances and celebrations are mostly seen face-on
+  'stepOver', 'bow', 'rip0', 'rip1', 'earcup', 'flex', 'guitar', 'kneelSlash', 'crane', 'shiko0', 'shiko1', 'lasso', 'raise0', 'strut0', 'strut1', 'doff0', 'doff1', 'shrug'];
 // square-on, symmetrically lit locomotion frames: frame 2/3 of each cycle is the exact
 // mirror of frame 0/1, so only half of them are rasterized
 const FB_LOCO = {
@@ -1680,11 +1862,20 @@ function renderMat() {
     x.restore();
   };
   swf(cy + 106, false); swf(cy - 106, true);
+  // the apron carries the colour of the corner it runs into (red, white, blue, gold - as the
+  // turnbuckles), half a side each, so whichever stretch of apron is in the picture says
+  // which way round the ring is even when the posts are off screen
+  const AP = ['#6a1420', '#5c6278', '#182c78', '#6a5014']; // corners (-,-) (+,-) (+,+) (-,+)
+  const half = S / 2, b0 = 3, bw = band - 3;
+  x.fillStyle = AP[0]; x.fillRect(b0, b0, half - b0, bw); x.fillRect(b0, b0, bw, half - b0); // far-left (red)
+  x.fillStyle = AP[1]; x.fillRect(half, b0, half - b0, bw); x.fillRect(S - band, b0, bw, half - b0); // (white)
+  x.fillStyle = AP[2]; x.fillRect(half, S - band, half - b0, bw); x.fillRect(S - band, half, bw, half - b0); // (blue)
+  x.fillStyle = AP[3]; x.fillRect(b0, S - band, half - b0, bw); x.fillRect(b0, half, bw, half - b0); // (gold)
   // apron lettering on all four sides (reads from outside)
   const apronTxt = 'SWA * SWF * SWA * SWF * SWA * SWF * SWA * SWF';
   for (let side = 0; side < 4; side++) {
     x.save(); x.translate(cx, cy); x.rotate((side * Math.PI) / 2);
-    drawText(x, apronTxt, 0, S / 2 - band + 4, '#8aa0ff', 1, 'center');
+    drawText(x, apronTxt, 0, S / 2 - band + 4, '#e8ecf8', 1, 'center');
     x.restore();
   }
   return c;
@@ -3365,6 +3556,32 @@ const ROSTER = [
     ending: ['EMERALD AND GOLD FIREWORKS LIGHT', 'UP THE BORDER SKY. EL DRAGON', 'WEARS THE TITLE UNDER HIS MASK', 'AND HIS SASH, AND A NEW LEGEND', 'OF LUCHA LIBRE IS BORN.'],
   },
 ];
+// ---- entrances and victory celebrations (the acts themselves live in 04b_show.js)
+// entrance.gait   walk | sprint | strut | stomp (heavy, the ring shakes) | march (slow, ominous)
+// entrance.ringside  acts at ringside before he climbs in      entrance.enter  ropes | step | slide | flip
+// entrance.acts   flourishes in the ring        entrance.spot  his spotlight colour (and the chyron's)
+// entrance.dark / fog   the house lights go down for him      entrance.roar  what he bellows
+// entrance.intro  a sound before the music (glass shatter...)   victory  the celebration loop
+const SHOWS = {
+  mercer: { entrance: { gait: 'walk', enter: 'ropes', acts: ['buckle'], spot: '#40e0d0' }, victory: ['buckle', 'point'] },
+  brody: { entrance: { gait: 'stomp', enter: 'step', acts: ['roar'], spot: '#ff7030', roar: 'RAAAAAH!' }, victory: ['roar', 'buckle'] },
+  dread: { entrance: { gait: 'march', enter: 'step', acts: ['stare'], spot: '#ff2020', dark: 0.6 }, victory: ['stare'] },
+  axe: { entrance: { gait: 'stomp', enter: 'step', acts: ['roar'], spot: '#e02020', roar: 'DEMOLITION!' }, victory: ['flex', 'buckle'] },
+  halcon: { entrance: { gait: 'sprint', enter: 'flip', acts: ['airpunch', 'point'], spot: '#ffd040' }, victory: ['backflip', 'buckle'] },
+  rex: { entrance: { gait: 'walk', enter: 'ropes', acts: ['earcup', 'point'], spot: '#ff3040' }, victory: ['earcup', 'flex'] },
+  hank: { entrance: { gait: 'walk', enter: 'ropes', acts: ['lasso'], spot: '#e0a040', roar: 'YEE-HAW!' }, victory: ['lasso', 'buckle'] },
+  kongo: { entrance: { gait: 'stomp', enter: 'step', acts: ['shiko'], spot: '#ff4060' }, victory: ['shiko'] },
+  kid: { entrance: { gait: 'sprint', enter: 'slide', acts: ['airpunch', 'guitar'], spot: '#40ff40' }, victory: ['pogo'] },
+  vance: { entrance: { gait: 'stomp', enter: 'step', acts: ['rip', 'earcup'], spot: '#ffd020' }, victory: ['earcup', 'flex'] },
+  rocco: { entrance: { gait: 'walk', enter: 'ropes', acts: ['spin', 'point'], spot: '#ff48a8' }, victory: ['pointspin'] },
+  flamont: { entrance: { gait: 'strut', enter: 'ropes', acts: ['woo'], spot: '#c8b8ff' }, victory: ['strutdrop'] },
+  goliath: { entrance: { gait: 'stomp', enter: 'step', acts: ['flex'], spot: '#c08040', roar: 'NOBODY STANDS TALLER!' }, victory: ['flex', 'roar'] },
+  hartwell: { entrance: { gait: 'walk', ringside: ['shades'], enter: 'ropes', acts: ['buckle'], spot: '#ff60c0' }, victory: ['buckle', 'point'] },
+  dallas: { entrance: { gait: 'walk', enter: 'ropes', acts: ['rip', 'buckle'], spot: '#c0c8d0', intro: 'glass' }, victory: ['fourcorners'] },
+  mortician: { entrance: { gait: 'march', enter: 'step', acts: ['lights'], spot: '#8040ff', dark: 0.85, fog: 1 }, victory: ['throatslash'] },
+  dragon: { entrance: { gait: 'sprint', enter: 'flip', acts: ['bow', 'crane'], spot: '#20ff80' }, victory: ['backflip', 'crane'] },
+};
+ROSTER.forEach((r) => Object.assign(r, SHOWS[r.id]));
 const REF_LOOK = { plain: true, h: 0.98, w: 0.95, skin: '#e0a880', hair: { style: 'short', c: '#8a8a8a' }, shirt: '#f0f0f0', stripes: '#181818', tights: '#1c1c24', trunks: '#1c1c24', boots: '#0c0c0c', bootH: 0.25 };
 const ALL_W = {};
 ROSTER.forEach((r) => (ALL_W[r.id] = r));
@@ -3373,9 +3590,20 @@ const SIG_POSES = {
   elbowDive: ['rocco'], elbowSmash: ['rocco'], fig4: ['flamont'], poke: ['flamont'], choke2: ['goliath'],
   gpunch0: ['dallas'], gpunch1: ['dallas'], swingKick: ['dragon'], upper: ['mortician'], sitUp: ['mortician'],
   ropeWalk0: ['mortician'], ropeWalk1: ['mortician'],
+  // entrance and celebration poses
+  flex: ['rex', 'vance', 'goliath', 'axe'], earcup: ['rex', 'vance'], rip0: ['vance', 'dallas', 'rocco', 'flamont', 'mortician'], rip1: ['vance', 'dallas', 'rocco', 'flamont', 'mortician'],
+  doff0: ['rocco', 'mortician'], doff1: ['rocco', 'mortician'], shrug: ['rocco', 'flamont', 'mortician'],
+  bow: ['dragon'], crane: ['dragon'], guitar: ['kid'], kneelSlash: ['mortician'], raise0: ['mortician'],
+  shiko0: ['kongo'], shiko1: ['kongo'], lasso: ['hank'], strut0: ['flamont'], strut1: ['flamont'],
 };
-// entrance attire: worn on the way to the ring (and on the select screen), off at the bell
-const GEAR_POSES = ['idle0', 'idle1', 'walk0', 'walk1', 'walk2', 'walk3', 'taunt', 'victory0', 'victory1', 'climb0', 'climb1', 'kneelUp'];
+// entrance attire: worn on the way to the ring (and on the select screen) until he takes
+// it off himself (ripped shirt, tossed shades) or the bell rings
+const GEAR_POSES = ['idle0', 'idle1', 'walk0', 'walk1', 'walk2', 'walk3', 'taunt', 'victory0', 'victory1', 'climb0', 'climb1', 'kneelUp',
+  'stepOver', 'rip0', 'strut0', 'strut1', 'raise0', 'doff0', 'doff1'];
+// half-dressed: the hat (and shades) already off, the coat still on - only the poses the
+// disrobing shows him in
+const GEAR2_POSES = ['idle0', 'idle1', 'walk0', 'walk1', 'walk2', 'walk3', 'doff1', 'rip0'];
+const HEAD_GEAR = ['hat', 'hatBand', 'hatStyle', 'shades', 'shadesC', 'shadesC2'];
 
 const RIVAL_LINES = {
   mercer: 'YOU WANT TO TALK TECHNIQUE? I WROTE THE BOOK.',
@@ -3411,7 +3639,7 @@ const DEFAULT_TIMES = [{ n: 'SWA', s: 220000, t: 900, w: 'rex' }, { n: 'ACE', s:
 // the action flips the depth axis. fx/fz = camera-space focus that pans.
 const CAM = {
   CX: 240, CY: 470, SX: 1.9, SZ: 1.55, fx: 0, fz: 0,
-  ang: 0, from: 0, to: 0, t: 1, dur: 0.3, cos: 1, sin: 0, cool: 0,
+  ang: 0, from: 0, to: 0, t: 1, e: 1, dur: 0.3, cos: 1, sin: 0, cool: 0,
   shakeT: 0, shakeDur: 0, shakeMag: 0, sdx: 0, sdy: 0, ox: 0, oy: 0,
   zoom: 1, zoomT: 0, zoomDur: 0, zoomAmt: 0, zx: 240, zy: 460,
 };
@@ -3436,12 +3664,17 @@ function forSide(w, fn) {
   NETREC.remote++; try { return fn(); } finally { NETREC.remote--; }
 }
 function camSet(a) { CAM.cos = Math.cos(a * DEG); CAM.sin = Math.sin(a * DEG); }
-function camReset(ang = 0) { CAM.ang = CAM.from = CAM.to = ang; CAM.t = 1; CAM.cool = 0; camSet(ang); CAM.zoom = 1; CAM.zoomT = 0; CAM.shakeT = 0; CAM.fx = CAM.fz = 0; }
+function camReset(ang = 0) { CAM.ang = CAM.from = CAM.to = ang; CAM.t = CAM.e = 1; CAM.cool = 0; camSet(ang); CAM.zoom = 1; CAM.zoomT = 0; CAM.shakeT = 0; CAM.fx = CAM.fz = 0; CAM.zh = CAM.zhT = 0; CAM.zhAt = null; }
 const toCam = (x, z) => [x * CAM.cos - z * CAM.sin, x * CAM.sin + z * CAM.cos];
 const fromCam = (rx, rz) => [rx * CAM.cos + rz * CAM.sin, -rx * CAM.sin + rz * CAM.cos];
 const toCamA = (x, z, a) => { const c = Math.cos(a * DEG), s = Math.sin(a * DEG); return [x * c - z * s, x * s + z * c]; };
 const fromCamA = (rx, rz, a) => { const c = Math.cos(a * DEG), s = Math.sin(a * DEG); return [rx * c + rz * s, -rx * s + rz * c]; };
 const camTarget = () => (CAM.t < 1 ? CAM.to : CAM.ang);
+// the ring angle the screen is showing right now: mid-sweep, whichever end of the swing
+// the picture is nearer to (this is what a fresh press of the stick is read against)
+const viewYaw = () => (CAM.t < 1 ? (CAM.e > 0.5 ? CAM.to : CAM.from) : CAM.ang);
+// how fast the ring is swinging, 0..1 (drives the motion blur of a sweep)
+const camSweep = () => (CAM.t < 1 ? (1 - CAM.t) * (1 - CAM.t) : 0);
 function proj(x, z, y) {
   const rx = x * CAM.cos - z * CAM.sin, rz = x * CAM.sin + z * CAM.cos;
   return [CAM.CX + (rx - CAM.fx) * CAM.SX, CAM.CY + (rz - CAM.fz) * CAM.SZ - y, rz];
@@ -3451,7 +3684,21 @@ function proj(x, z, y) {
 // floor only come into view when somebody is actually outside
 function camTrack(dt, m, snap) {
   let tx = 0, tz = 0;
-  if (m && m.phase !== 'ENTRANCE') {
+  CAM.zhT = 0;
+  // entrances: follow whoever is walking out, a little closer in; after the match: move
+  // in on the winner while he celebrates
+  const P = m && m.pres;
+  const star = !m ? null : m.phase === 'ENTRANCE' ? (P && P.focus >= 0 && !(P.hid && P.hid[P.focus]) ? (P.focus === 0 ? m.p : m.c) : null)
+    : m.phase === 'MATCH_END' && m.result && m.result.winner && m.pt > 0.9 ? m.result.winner : null;
+  if (star) {
+    const c = toCam(star.x, star.z), floor = !star.inRing();
+    tx = clamp(c[0] * 0.8, -RING.RAIL * 0.7, RING.RAIL * 0.7);
+    // (once the post-match menu is up, the winner is framed higher so it doesn't cover him)
+    const menu = m.phase === 'MATCH_END' && m.pt > 3.9 ? 62 : 0;
+    tz = clamp(c[1] + (floor ? 70 : 24) + menu, -RING.RAIL * 0.8, RING.RAIL * 0.85 + menu);
+    CAM.zhT = m.phase === 'ENTRANCE' ? 0.14 : 0.36;
+    CAM.zhAt = [star.x, star.z, star.y + 48 * HK];
+  } else if (m && m.phase !== 'ENTRANCE') {
     const ws = [m.p, m.c];
     const cs = ws.map((w) => toCam(w.x, w.z));
     const outside = ws.some((w) => !w.inRing() || w.state === 'ROPE_EXIT' || w.state === 'ROPE_ENTER');
@@ -3484,18 +3731,26 @@ function camTrack(dt, m, snap) {
   CAM.fx += (tx - CAM.fx) * k; CAM.fz += (tz - CAM.fz) * k;
   if (!isFinite(CAM.fx) || !isFinite(CAM.fz)) { CAM.fx = 0; CAM.fz = 0; }
 }
-function camRotateTo(target) {
+// Ring rotations. In normal play the ring swings round in a fast ease-out sweep (a TV
+// whip-pan, ~0.3 s, with motion blur); a hard cut is kept for the big impacts - finishers
+// and power moves - where the picture jumps to the new angle on a flash frame.
+function camRotateTo(target, cut) {
   if (CAM.t < 1) return false;
   let d = ((target - CAM.ang) % 360 + 540) % 360 - 180;
   if (Math.abs(d) < 1) return false;
   if (Math.abs(d) > 179) d = 180;
-  CAM.from = CAM.ang; CAM.to = CAM.ang + d; CAM.t = 0;
-  CAM.dur = Math.abs(d) > 100 ? 0.5 : 0.32;
   CAM.cool = 1.6;
+  if (cut) {
+    CAM.ang = CAM.from = CAM.to = (((Math.round(CAM.ang + d)) % 360) + 360) % 360; CAM.t = CAM.e = 1; camSet(CAM.ang);
+    localOnly(() => FX.doFlash(0.32)); // this client's camera only
+    return true;
+  }
+  CAM.from = CAM.ang; CAM.to = CAM.ang + d; CAM.t = 0; CAM.e = 0;
+  CAM.dur = Math.abs(d) > 100 ? 0.36 : 0.28;
   localOnly(() => SND.play('whoosh', 0.35)); // this client's camera only
   return true;
 }
-function camRotate(dir) { return camRotateTo(CAM.ang + dir * 90); }
+function camRotate(dir, cut) { return camRotateTo(CAM.ang + dir * 90, cut); }
 // how good a ring angle is for the current action (higher = better)
 function camScoreAt(ang, m) {
   const p = localW(m), c = remoteW(m); // this client's wrestler wants the foreground
@@ -3536,17 +3791,18 @@ function camForDive(m, px, pz, o) {
   return best !== CAM.ang ? camRotateTo(best) : false;
 }
 // make a horizontal (side-profile) axis out of a world direction: turn the ring 90 degrees if needed
-function camSideOn(m, vx, vz) {
+function camSideOn(m, vx, vz, cut) {
   if (CAM.t < 1) return false;
   const c = toCam(vx, vz);
   if (Math.abs(c[1]) <= Math.abs(c[0]) * 1.1) return false;
   const a = camScoreAt(CAM.ang + 90, m), b = camScoreAt(CAM.ang - 90, m);
-  return camRotate(a >= b ? 1 : -1);
+  return camRotate(a >= b ? 1 : -1, cut);
 }
 function camUpdate(dt) {
   if (CAM.t < 1) {
     CAM.t = Math.min(1, CAM.t + dt / CAM.dur);
-    const a = lerp(CAM.from, CAM.to, easeInOut(CAM.t));
+    CAM.e = 1 - Math.pow(1 - CAM.t, 3); // ease-out: whips away fast, settles gently
+    const a = lerp(CAM.from, CAM.to, CAM.e);
     camSet(a);
     if (CAM.t >= 1) { CAM.ang = ((Math.round(CAM.to) % 360) + 360) % 360; camSet(CAM.ang); }
     else CAM.ang = a;
@@ -3565,6 +3821,12 @@ function camUpdate(dt) {
     const p = 1 - CAM.zoomT / CAM.zoomDur;
     CAM.zoom = 1 + CAM.zoomAmt * Math.sin(Math.min(1, p) * Math.PI);
   } else CAM.zoom = 1;
+  // held close-ups (entrances, the winner's celebration) ease in and out around a world point
+  CAM.zh = (CAM.zh || 0) + ((CAM.zhT || 0) - (CAM.zh || 0)) * Math.min(1, dt * 2.2);
+  if (CAM.zh > 0.002 && CAM.zhAt) {
+    if (CAM.zoomT <= 0) { const s = proj(CAM.zhAt[0], CAM.zhAt[1], CAM.zhAt[2]); CAM.zx = s[0]; CAM.zy = s[1]; }
+    CAM.zoom = Math.max(CAM.zoom, 1 + CAM.zh);
+  }
 }
 function shake(mag, dur = 0.25, dx = 0, dy = 1) {
   if (mag < CAM.shakeMag * (CAM.shakeT / (CAM.shakeDur || 1))) return;
@@ -3581,14 +3843,21 @@ const FX = {
   parts: [], pops: [], banners: [], rings: [], flash: 0, flashCol: '#ffffff', hitstop: 0, slow: 0,
   reset() { this.parts = []; this.pops = []; this.banners = []; this.rings = []; this.flash = 0; this.hitstop = 0; this.slow = 0; },
   burst(x, z, y, kind, n = 8, opt = {}) {
+    const floor = Math.abs(x) < RING.APRON && Math.abs(z) < RING.APRON ? 0 : RING.FLOOR_Y;
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, sp = rand(40, 160) * (opt.sp || 1);
+      const a = opt.dir ? Math.atan2(opt.dir[1], opt.dir[0]) + rand(-0.25, 0.25) : Math.random() * Math.PI * 2, sp = rand(40, 160) * (opt.sp || 1);
       const p = { x, z, y, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp * 0.6, vy: rand(40, 160) * HK * 0.8 * (opt.up || 1), life: 0, max: rand(0.3, 0.6), kind, g: 420 * HK * 0.8 };
       if (kind === 'sweat') { p.col = pick(['#bfe8ff', '#ffffff', '#80c8ff']); p.max = rand(0.35, 0.7); }
       else if (kind === 'star') { p.col = pick(['#ffffff', '#fff080', '#ffd040']); p.vy = rand(-40, 120) * HK; p.g = 0; p.max = rand(0.15, 0.3); p.sz = randi(2, 4); }
       else if (kind === 'dust') { p.col = pick(['#c8c8d8', '#a0a0b8', '#e0e0f0']); p.vy = rand(10, 50) * HK; p.g = -10; p.max = rand(0.4, 0.8); p.vx *= 0.8; p.vz *= 0.8; }
       else if (kind === 'spark') { p.col = pick(['#ffffa0', '#ffd040', '#ffffff']); p.max = rand(0.2, 0.45); p.g = 500; }
       else if (kind === 'aura') { p.col = opt.col || '#ffd040'; p.vx *= 0.15; p.vz *= 0.15; p.vy = rand(40, 90) * HK; p.g = -30; p.max = rand(0.4, 0.7); }
+      else if (kind === 'confetti') { p.col = pick(['#ff4060', '#40c0ff', '#ffd040', '#60ff80', '#ff60ff', '#ffffff', '#ff9030']); p.vy = rand(-20, 30) * HK; p.g = 34 * HK; p.max = rand(2.6, 3.6); p.ph = Math.random(); p.floor = floor; }
+      else if (kind === 'cloth') { p.col = opt.col || '#d82020'; p.vy = rand(120, 210) * HK * (opt.up || 1); p.max = rand(1.4, 2.0); p.ph = Math.random(); p.floor = floor; }
+      else if (kind === 'robe' || kind === 'hat') { // a whole garment tossed out to ringside
+        Object.assign(p, { vx: opt.v[0], vz: opt.v[1], vy: opt.v[2], g: 336 * HK * (opt.gk || 1), max: opt.life || 6, ph: Math.random(), spin: opt.spin || 0, rot: 0, col: opt.col, trim: opt.trim, tex: opt.tex, len: opt.len, band: opt.band, wide: opt.wide, flip: opt.flip || 1 });
+      }
+      else if (kind === 'shades') { p.col = opt.col || '#202020'; p.vx = Math.cos(a) * 190; p.vz = Math.sin(a) * 190; p.vy = 190 * HK; p.max = 1.1; p.ph = 0; }
       this.parts.push(p);
     }
   },
@@ -3607,6 +3876,17 @@ const FX = {
     for (const p of this.parts) {
       p.life += dt; p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt; p.vy -= p.g * dt;
       if (p.kind === 'sweat' || p.kind === 'spark') { if (p.y < p.floor) { p.y = p.floor; p.vy *= -0.3; p.vx *= 0.5; p.vz *= 0.5; } }
+      else if (p.kind === 'robe' || p.kind === 'hat') {
+        if (p.landed) continue;
+        p.rot += p.spin * dt;
+        const fl = Math.abs(p.x) < RING.APRON && Math.abs(p.z) < RING.APRON ? 0 : RING.FLOOR_Y; // the mat, or the arena floor
+        if (p.y < fl && p.vy < 0) { p.y = fl; p.vx = p.vz = p.vy = 0; p.g = 0; p.landed = true; p.landT = p.life; p.rot = 0; }
+      }
+      else if (p.kind === 'confetti' || p.kind === 'cloth') {
+        p.x += Math.sin(p.life * 7 + p.ph * 6) * (p.kind === 'cloth' ? 40 : 18) * dt; // flutter
+        if (p.kind === 'cloth') { p.vx *= 1 - dt * 1.2; p.vz *= 1 - dt * 1.2; if (p.vy < -60 * HK) p.vy = -60 * HK; }
+        if (p.y < p.floor) { p.y = p.floor; p.vx = p.vz = p.vy = 0; p.g = 0; }
+      }
     }
     this.parts = this.parts.filter((p) => p.life < p.max);
     for (const p of this.pops) { p.t += dt; p.y += dt * 70; }
@@ -3665,7 +3945,9 @@ class Wrestler {
     this.walkSpd = (54 + def.stats.spd * 6.5) * 1.3;
     this.runSpd = (170 + def.stats.spd * 11) * 1.3;
     this.movesUsed = new Set(); this.lastFin = false; this.pinnedCount = 0; this.runId = 0;
-    this.gearSpr = SPRITES[def.id + '_gear'] || null; // entrance attire, worn until the bell
+    this.gearSpr = SPRITES[def.id + '_gear'] || null; // entrance attire
+    this.gearSpr2 = SPRITES[def.id + '_gear2'] || null; // ...with the hat already off
+    this.gearOn = 0; // 1 = all of it, 2 = the coat still on: worn until he takes it off
     this.surgeT = 0; this.surgeUsed = false; this.pendingSurge = false; this.deadmanUsed = false;
     this.chainT = 0; this.chainN = 0; this.chainFin = null; this.autoDive = false;
   }
@@ -4479,6 +4761,10 @@ class Referee {
         this.face = w.face;
         this.pose = 'raise';
       }
+    } else if (this.mode === 'aside') { // out of the winner's way while he celebrates
+      const w = this.data.w;
+      const tx = clamp(-sgn(w.x || 1) * 96, -L, L), tz = clamp(-sgn(w.z || -1) * 70, -L, L);
+      if (this.goto(dt, tx, tz, 110)) { this.pose = Math.floor(this.st * 2) % 2 ? 'idle1' : 'idle0'; this.setHead(w.x - this.x, w.z - this.z); }
     } else if (this.mode === 'signal') {
       this.pose = Math.floor(this.st * 6) % 2 ? 'signal1' : 'signal0';
     } else if (this.mode === 'center') {
@@ -4569,8 +4855,6 @@ class Match {
     this.p.setState('IDLE'); this.c.setState('IDLE');
     this.ref.setMode('roam');
     FX.banner('WRESTLE!', { s: 5, col: '#ffd040', dur: 1.1, y: 230, id: 'go', chrome: true });
-    // robes, coats and hats come off at the bell
-    this.wrestlers.forEach((w) => { if (w.gearSpr) FX.burst(w.x, w.z, w.y + 50 * HK, 'spark', 10, { sp: 1.1 }); });
     SND.cheer(0.8, 1.5);
     MUSIC.play(this.idx % 2 ? 'match2' : 'match');
     this.announce = '';
@@ -4585,7 +4869,7 @@ class Match {
     if (this.phase === 'ENTRANCE') { this.updateEntrance(dt); this.p.st += dt; this.c.st += dt; if (this.p.state === 'ROPE_ENTER') this.p.st_ROPE_ENTER(dt, this); if (this.c.state === 'ROPE_ENTER') this.c.st_ROPE_ENTER(dt, this); return; }
     if (this.phase === 'MATCH_ACTIVE' || this.phase === 'PIN_SEQUENCE') this.time += dt;
     // input
-    if (this.p.human) this.p.inp = playerInput();
+    if (this.p.human) this.p.inp = playerInput(this.p);
     if (this.p.ai) this.p.ai.update(dt);
     if (this.c.ai) this.c.ai.update(dt);
     else if (this.online) this.c.inp = NET.takeInput(); // the guest's controller
@@ -4601,6 +4885,8 @@ class Match {
     this.ref.update(dt, this);
     this.updateCamera(dt);
     this.updateRopes(dt);
+    if (this.phase === 'MATCH_END') this.updateCelebration(dt);
+    this.updatePres(dt);
     // excitement
     this.excite = clamp(this.excite - dt * 0.03, 0.15, 1);
     const lowHp = Math.min(this.p.hp / this.p.maxHp, this.c.hp / this.c.maxHp);
@@ -5088,8 +5374,9 @@ class Match {
     if (a.weapon) this.dropWeapon(a);
     if (d.weapon) this.dropWeapon(d);
     const f = a.fwd();
-    // throws and slams read best in profile: swing the ring if this one runs up/down the screen
-    camSideOn(this, f[0], f[1]);
+    // throws and slams read best in profile: swing the ring if this one runs up/down the
+    // screen - a hard cut for a finisher or a power move, a sweep for the rest
+    camSideOn(this, f[0], f[1], moveId === a.def.fin || moveId === a.def.heavy);
     const sc = { mv, id: moveId, a, d, t: 0, fwd: f, ox: a.x, oz: a.z, face: a.face, fired: 0, inRing: a.inRing(), subDone: false, subEsc: null };
     a.setState('EXECUTE_MOVE'); d.setState('MOVED');
     a.vx = a.vz = d.vx = d.vz = 0;
@@ -5778,7 +6065,11 @@ class Match {
     this.camT = (this.camT || 0) - dt;
     if (this.phase !== 'MATCH_ACTIVE' || this.scripts.length || this.grapple || this.pin || this.corner) return;
     const calm = (w) => ['IDLE', 'WALK', 'HURT', 'KNOCKDOWN', 'GETTING_UP', 'CORNER', 'STRIKE', 'TURNBUCKLE_CLIMB', 'TAUNT', 'SITUP'].includes(w.state);
-    if (this.camT <= 0 && CAM.cool <= 0 && calm(this.p) && calm(this.c)) { this.camT = 0.4; if (camEval(this, 1.2)) CAM.cool = 2.6; }
+    // never swing the ring out from under a player who is steering his man around: the
+    // swing waits until he lets go of the stick (or stops walking)
+    const me = localW(this), steering = (CTRL.mx || CTRL.my) && me.human && (me.state === 'WALK' || me.state === 'RUN');
+    if (steering) { this.camT = Math.max(this.camT, 0.25); return; }
+    if (this.camT <= 0 && CAM.cool <= 0 && calm(this.p) && calm(this.c)) { this.camT = 0.4; if (localOnly(() => camEval(this, 1.2))) CAM.cool = 2.6; }
   }
   // ------------------------------------------------------- end
   endMatch(winner, loser, how) {
@@ -5792,14 +6083,7 @@ class Match {
     setTimeout(() => SND.play('bellsMany'), how === 'PINFALL' ? 1150 : 700);
     MUSIC.stop();
     if (winner) {
-      setTimeout(() => {
-        if (G.match !== this) return;
-        if (!winner.state.startsWith('VICTORY')) winner.setState('VICTORY');
-        winner.y = winner.ground;
-        if (loser.state !== 'KNOCKDOWN') loser.knockdown(Infinity, 'lieUp');
-        else loser.sub.time = Infinity;
-        this.ref.setMode('raise', { w: winner });
-      }, 900);
+      // the referee raises his hand and the celebration starts at 0.9 s (updateCelebration)
       if (winner.def.align === 'heel') { SND.boo(1, 3); SND.cheer(0.3, 2); } else SND.cheer(1, 3.5);
       this.excite = 1;
     } else {
@@ -5812,19 +6096,30 @@ class Match {
 // =====================================================================
 //  PLAYER INPUT
 // =====================================================================
-// Control-angle lock: a held direction keeps meaning what it meant on screen when it
-// was pressed, so a ring rotation never yanks the player around mid-run. A new press
-// (or releasing the stick) re-latches to the camera's (target) angle.
-const CTRL = { ang: 0, mx: 0, my: 0 };
-function playerInput() {
+// CAMERA-RELATIVE CONTROLS WITH STICK-HOLD LATCHING
+// The stick is read in screen space - right is always right on the monitor, up is always
+// up the screen - and turned into ring (x, z) through the ring angle it is latched to:
+//   world = fromCamA(mx, my, yaw)   (mx: +right on screen, my: +down the screen)
+// - a fresh push latches the angle the screen is showing (viewYaw)
+// - while that same direction is held, the latched angle is kept even if the ring swings
+//   round mid-stride, so a run, a whip or a walk to the corner never bends off course
+// - re-aiming by more than ~20 degrees or letting go re-latches to the current camera
+// - when the player is not steering his man (down, hurt, in a hold, mid-move...) the
+//   latch just follows the camera, so a held direction means what it shows on getting up
+const CTRL = { ang: 0, mx: 0, my: 0, lx: 0, ly: 0, latched: false };
+const REAIM_COS = Math.cos(20 * DEG);
+const STEER_STATES = new Set(['IDLE', 'WALK', 'RUN', 'REBOUND', 'ROPE_EXIT', 'ROPE_ENTER']);
+function playerInput(w) {
   const i = blankInput();
   i.mx = (INPUT.held('right') ? 1 : 0) - (INPUT.held('left') ? 1 : 0);
   i.my = (INPUT.held('down') ? 1 : 0) - (INPUT.held('up') ? 1 : 0);
-  // A fresh press (or a reversal) re-latches; adding or dropping a diagonal key keeps the
-  // mapping it was latched under, so a held direction never curls into a mid-screen
-  // U-turn while the ring swings round. Mid-spin, the mapping snaps over at the halfway point.
-  const held = CTRL.mx || CTRL.my, now = i.mx || i.my;
-  if (!now || !held || (i.mx * CTRL.mx + i.my * CTRL.my) <= 0) CTRL.ang = CAM.t < 1 ? (CAM.t > 0.5 ? CAM.to : CAM.from) : CAM.ang;
+  const now = i.mx || i.my;
+  if (!now || (w && !STEER_STATES.has(w.state))) { CTRL.latched = false; CTRL.ang = viewYaw(); }
+  else {
+    const l = Math.hypot(i.mx, i.my), ll = Math.hypot(CTRL.lx, CTRL.ly) || 1;
+    const same = CTRL.latched && (i.mx * CTRL.lx + i.my * CTRL.ly) / (l * ll) >= REAIM_COS;
+    if (!same) { CTRL.ang = viewYaw(); CTRL.lx = i.mx; CTRL.ly = i.my; CTRL.latched = true; }
+  }
   CTRL.mx = i.mx; CTRL.my = i.my;
   i.ang = CTRL.ang;
   i.run = INPUT.held('run');
@@ -6167,6 +6462,624 @@ class AI {
 }
 
 // =====================================================================
+//  SHOWTIME: ring entrances, victory celebrations, the TV presentation
+//  Each wrestler's def carries an entrance config and a victory list (03_data.js,
+//  SHOWS). A Show runs a list of named acts back to back on one wrestler; the
+//  entrance director runs the opponent's walk-out, then the player's, then rings the
+//  bell. Everything here runs on the host (or in solo play): positions and poses reach
+//  an online guest in the snapshots, sounds and effects through the mirrored calls,
+//  and the presentation state (spotlight, chyron, house lights, attire) in m.pres.
+// =====================================================================
+const ENT = {
+  side: (m, w) => (w === m.p ? 1 : -1), // match.p walks out on the near side (+z), match.c on the far side
+  mark: (s) => [-18 * s, 78 * s], // starting marks
+  apron: (s) => [-40 * s, s * (RING.OUT_MIN + 8)], // on the floor at the apron
+  inside: (s) => [-40 * s, s * (RING.LIM - 8)], // just through the ropes
+  wait: (s) => [-700 * s, 300 * s], // backstage: out of every camera's view
+};
+// walk-out gaits: speed (world units / s) and the length of the aisle he covers
+const GAIT = {
+  walk: { spd: 84, len: 125 }, sprint: { spd: 270, len: 230 }, strut: { spd: 58, len: 108 },
+  stomp: { spd: 60, len: 84 }, march: { spd: 40, len: 82 },
+};
+const themeOf = (def) => 'th_' + def.id.replace(/_alt$/, '');
+// acts that move him around the ring (a man celebrating out on the floor skips them)
+const MOVING_ACTS = new Set(['buckle', 'fourcorners', 'pointspin', 'strutdrop']);
+const hyp = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+class Show {
+  // opt.loop: start over (at opt.from) when the list runs out
+  constructor(m, w, list, opt = {}) {
+    this.m = m; this.w = w; this.s = ENT.side(m, w); this.list = list; this.opt = opt;
+    this.i = -1; this.a = null; this.t = 0; this.done = false; this.corner = 0; this.n = 0;
+    this.next();
+  }
+  get name() { return this.list[this.i]; }
+  next() {
+    if (this.a && this.a.end) this.a.end();
+    this.i++;
+    if (this.i >= this.list.length) {
+      if (!this.opt.loop) { this.done = true; this.a = null; return; }
+      this.i = Math.min(this.opt.from || 0, this.list.length - 1);
+    }
+    const name = this.list[this.i];
+    this.a = (ACTS[name] || ACTS.pose)(this, name);
+    this.t = 0; this.n++;
+    if (this.a.start) this.a.start();
+  }
+  update(dt) {
+    if (this.done) return;
+    this.t += dt;
+    const a = this.a;
+    a.step(clamp(this.t / a.d, 0, 1), this.t, dt);
+    if (this.t >= a.d) this.next();
+  }
+}
+
+// ---- act helpers
+const place = (w, q, y) => { w.x = q[0]; w.z = q[1]; if (y !== undefined) w.y = y; };
+// the direction of the crowd in front of a camera (the bottom of its screen)
+const camNear = (S) => {
+  const m = S.m, w = S.w;
+  if (m.phase === 'ENTRANCE') return [0, S.s]; // walking out: his own side of the arena (his own camera online)
+  // celebrating: toward the winner's own camera (the local one in solo play)
+  const ang = !m.online || w.side === LOCAL_SIDE ? CAM.ang : NET.remoteAng;
+  return fromCamA(0, 1, ang);
+};
+const faceOut = (S) => { const n = camNear(S); S.w.setHead(n[0], n[1]); }; // toward his crowd and his camera
+const faceIn = (S) => { const w = S.w; w.setHead(-w.x || -0.01, -w.z || -S.s); }; // toward the middle of the ring
+const span = (k, a, b) => clamp((k - a) / (b - a), 0, 1); // progress through one phase of an act
+const popW = (S, text, col = '#ffd040', s = 1, dur = 1.1) => FX.popup(text, S.w.x, S.w.z, S.w.y + 104 * HK, col, s, dur);
+const gearOff = (S) => { S.w.gearOn = 0; };
+// a garment's flight from his hands, out over the ropes to the arena floor at ringside
+const tossV = (w, y0, dir, reach, vy) => {
+  const g = 336 * HK, t = (vy + Math.sqrt(vy * vy + 2 * g * (y0 - RING.FLOOR_Y))) / g;
+  const dist = Math.max(60, reach - (w.x * dir[0] + w.z * dir[1]));
+  return [(dir[0] * dist) / t, (dir[1] * dist) / t, vy];
+};
+function tossHead(S, dir, cam, g, solemn) { // the hat swept off and away (the shades to the front row)
+  const w = S.w, y0 = w.y + 100 * HK;
+  if (g.hat) FX.burst(w.x, w.z, y0, 'hat', 1, { v: tossV(w, y0, dir, 226, (solemn ? 55 : 95) * HK), spin: solemn ? 3 : 11, col: g.hat, band: g.hatBand || shade(g.hat, 0.6), wide: g.hatStyle === 'wide' ? 1 : 0, life: 8 });
+  if (g.shades) FX.burst(w.x, w.z, y0 - 18 * HK, 'shades', 1, { dir: [cam[0] + dir[0] * 0.5, cam[1] + dir[1] * 0.5], col: g.shadesC || '#202020' });
+  SND.play('whoosh', 0.5);
+  if (solemn) SND.play('toll', 0.45);
+  else { SND.cheer(0.8, 1.2); popW(S, g.hat && g.shades ? 'HAT AND SHADES TO THE FANS!' : g.hat ? 'OFF COMES THE HAT!' : 'SHADES TO THE FRONT ROW!', '#ffd040', 1, 1.1); }
+}
+function tossBody(S, dir, g, solemn) { // the robe / jacket / coat thrown over the top rope
+  const w = S.w, y0 = w.y + 76 * HK, col = g.coat || g.vest || g.shirt;
+  FX.burst(w.x, w.z, y0, 'robe', 1, { v: tossV(w, y0, dir, 232, (solemn ? 70 : 105) * HK), spin: solemn ? 1 : 1.8, col, trim: g.coatTrim || shade(col, 0.62), tex: g.coatTex || '', len: g.coat ? g.coatLen || 0 : -1, life: 9 });
+  SND.play('whoosh', 0.7);
+  if (!solemn) { SND.cheer(1, 1.4); popW(S, (g.coatLen || 0) > 0.8 ? 'OFF COMES THE ROBE!' : g.coat ? 'OFF COMES THE JACKET!' : 'OFF IT COMES!', '#ffffff', 1, 1.2); }
+}
+// a simple in-place pose act: hold one pose (or alternate two) facing out
+const holdPose = (S, d, poses, rate = 0.2) => ({
+  d, start() { faceOut(S); },
+  step(k, t) { S.w.pose = poses[Math.floor(t / rate) % poses.length]; },
+});
+
+const ACTS = {
+  // ------------------------------------------------------------ the walk-out
+  walkout(S) {
+    const w = S.w, e = w.def.entrance || {}, s = S.s, B = ENT.apron(s);
+    const gk = e.gait || 'walk', g = GAIT[gk] || GAIT.walk;
+    const dz = Math.min(g.len * 0.5, 58), dx = Math.sqrt(g.len * g.len - dz * dz);
+    const A = [B[0] - s * dx, B[1] + s * dz];
+    let lastF = -1, lastWoo = 0;
+    return {
+      d: g.len / g.spd,
+      start() { place(w, A, RING.FLOOR_Y); w.setHead(B[0] - A[0], B[1] - A[1]); S.m.pres.hid[w.side] = 0; },
+      step(k, t) {
+        place(w, [lerp(A[0], B[0], k), lerp(A[1], B[1], k)], RING.FLOOR_Y);
+        const dist = g.len * k;
+        if (gk === 'sprint') w.pose = 'run' + (Math.floor(t / 0.075) % 4);
+        else if (gk === 'strut') {
+          w.pose = Math.floor(t / 0.3) % 2 ? 'strut1' : 'strut0';
+          if (t - lastWoo > 1.0) { lastWoo = t; popW(S, 'WOOOOO!', '#ffffff', 1, 0.9); SND.say('woo', { crowd: true, pitch: 240 }); }
+        } else {
+          const f = Math.floor(dist / (gk === 'march' ? 11 : 16)) % 4;
+          w.pose = 'walk' + f;
+          if (f !== lastF && (f === 0 || f === 2)) {
+            if (gk === 'stomp') { shake(2.4, 0.12); SND.play('thud', 0.4); FX.burst(w.x, w.z, w.y + 2, 'dust', 3, { sp: 0.4 }); }
+            if (gk === 'march' && f === 0) SND.play('thump', 0.5);
+          }
+          lastF = f;
+        }
+      },
+    };
+  },
+  // ------------------------------------------------------------ into the ring
+  enter_ropes(S) { // between the ropes, the ordinary way
+    const w = S.w, s = S.s, B = ENT.apron(s), C = ENT.inside(s);
+    return {
+      d: 0.75, start() { w.setHead(0, -s); },
+      step(k) {
+        place(w, [lerp(B[0], C[0], k), lerp(B[1], C[1], k)], k < 0.45 ? lerp(RING.FLOOR_Y, 8 * HK, k / 0.45) : lerp(8 * HK, 0, (k - 0.45) / 0.55));
+        w.pose = k < 0.35 ? 'climb0' : k < 0.7 ? 'climb1' : 'kneelUp';
+        if (k > 0.25 && k < 0.6) S.m.ropePress(w, 'z', 10 * Math.sin(span(k, 0.25, 0.6) * Math.PI));
+      },
+    };
+  },
+  enter_step(S) { // up onto the apron, then a big leg over the top rope
+    const w = S.w, s = S.s, B = ENT.apron(s), C = ENT.inside(s), apz = s * 172, ovz = s * 146;
+    return {
+      d: 0.95, start() { w.setHead(0, -s); },
+      step(k) {
+        if (k < 0.35) { const u = k / 0.35; place(w, [B[0], lerp(B[1], apz, u)], lerp(RING.FLOOR_Y, 0, Math.sin(u * Math.PI * 0.5))); w.pose = u < 0.5 ? 'climb0' : 'climb1'; }
+        else if (k < 0.8) { const u = span(k, 0.35, 0.8); place(w, [B[0], lerp(apz, ovz, u)], Math.sin(u * Math.PI) * 6); w.pose = 'stepOver'; S.m.ropePress(w, 'z', 12 * Math.sin(u * Math.PI)); }
+        else { const u = span(k, 0.8, 1); place(w, [lerp(B[0], C[0], u), lerp(ovz, C[1], u)], 0); w.pose = u < 0.6 ? 'kneelUp' : 'idle0'; }
+      },
+      end() { shake(1.5, 0.1); },
+    };
+  },
+  enter_slide(S) { // a baseball slide in under the bottom rope
+    const w = S.w, s = S.s, B = ENT.apron(s), C = ENT.inside(s), ez = s * 188;
+    let slid = false;
+    return {
+      d: 0.7, start() { w.setHead(0, -s); },
+      step(k, t) {
+        if (k < 0.25) { place(w, [B[0], lerp(B[1], ez, k / 0.25)], RING.FLOOR_Y); w.pose = 'run' + (Math.floor(t / 0.06) % 4); }
+        else if (k < 0.75) {
+          const u = span(k, 0.25, 0.75);
+          place(w, [lerp(B[0], C[0], u), lerp(ez, C[1], u)], u < 0.3 ? lerp(RING.FLOOR_Y, 2, u / 0.3) : 2);
+          w.pose = 'dropkick';
+          if (!slid) { slid = true; SND.play('whoosh', 0.7); }
+          S.m.ropePress(w, 'z', 5);
+        } else { place(w, C, 0); w.pose = 'kneelUp'; }
+      },
+      end() { FX.burst(w.x, w.z, 0, 'dust', 6); SND.cheer(0.6, 1); },
+    };
+  },
+  enter_flip(S) { // onto the apron, off the top rope with a flip into the ring
+    const w = S.w, s = S.s, B = ENT.apron(s), C = ENT.inside(s), apz = s * 174, lz = C[1] - s * 12;
+    let sprung = false;
+    return {
+      d: 1.05, start() { w.setHead(0, -s); },
+      step(k) {
+        if (k < 0.25) { const u = k / 0.25; place(w, [B[0], lerp(B[1], apz, u)], lerp(RING.FLOOR_Y, 0, Math.sin(u * Math.PI * 0.5))); w.pose = 'spring'; }
+        else if (k < 0.4) { place(w, [B[0], apz], 0); w.pose = 'spring'; S.m.ropePress(w, 'z', 14); }
+        else if (k < 0.85) {
+          const u = span(k, 0.4, 0.85);
+          if (!sprung) { sprung = true; S.m.ropeBounce(w, 'z', 1.2); SND.play('whoosh', 0.8); }
+          place(w, [lerp(B[0], C[0], u), lerp(apz, lz, u)], Math.sin(u * Math.PI) * 74 + (1 - u) * 4);
+          w.pose = 'tumble' + (Math.floor(u * 8) % 8);
+        } else { place(w, [C[0], lz], 0); w.pose = 'kneelUp'; }
+      },
+      end() { FX.burst(w.x, w.z, 0, 'dust', 8); SND.play('thud', 0.6); SND.cheer(0.8, 1.2); popW(S, 'WHAT AN ENTRANCE!', '#ffd040'); },
+    };
+  },
+  // ------------------------------------------------------------ to the starting mark
+  mark(S) {
+    const w = S.w, s = S.s, M = ENT.mark(s), P = S.m.pres;
+    let from, d;
+    return {
+      get d() { return d; },
+      start() {
+        from = [w.x, w.z]; d = Math.max(0.15, hyp(from, M) / 110);
+        if (S.m.phase === 'ENTRANCE') { P.chy = -1; P.darkT = 0; P.fogT = 0; } // the chyron slides away, the house lights come back
+      },
+      step(k) {
+        place(w, [lerp(from[0], M[0], k), lerp(from[1], M[1], k)], 0);
+        if (k < 1) { w.setHead(M[0] - from[0], M[1] - from[1]); w.pose = 'walk' + (Math.floor(k * d * 7) % 4); }
+      },
+      end() { w.setHead(0, -s); w.pose = 'idle0'; },
+    };
+  },
+  // ------------------------------------------------------------ ringside
+  shades(S) { // shades to a kid in the front row
+    const w = S.w;
+    let tossed = false;
+    return {
+      d: 1.3, start() { faceOut(S); },
+      step(k) {
+        w.pose = k < 0.45 ? 'taunt' : 'victory1';
+        if (!tossed && k >= 0.45) {
+          tossed = true; gearOff(S);
+          FX.burst(w.x, w.z, w.y + 78 * HK, 'shades', 1, { dir: [0.15, S.s], col: w.def.gear && w.def.gear.shadesC || '#f070b8' });
+          popW(S, 'SHADES FOR A KID IN THE FRONT ROW!', '#ff90d0', 1, 1.4); SND.cheer(0.9, 1.6); SND.play('whoosh', 0.4);
+        }
+      },
+    };
+  },
+  // ------------------------------------------------------------ flourishes
+  airpunch(S) {
+    const w = S.w;
+    return {
+      d: 1.15, start() { faceOut(S); popW(S, w.def.id === 'kid' ? 'OI! OI! OI!' : 'VAMOS!', '#ffffff'); },
+      step(k, t) {
+        const f = Math.floor(t / 0.075);
+        w.pose = f % 2 ? 'punch1' : 'punch0';
+        if (f % 2 && f !== this.lf) { this.lf = f; FX.burst(w.x + rand(-6, 6), w.z + S.s * 22, w.y + 66 * HK, 'star', 1, { sp: 0.3 }); }
+      },
+    };
+  },
+  guitar(S) {
+    const w = S.w;
+    return { d: 1.0, start() { faceOut(S); popW(S, 'PUNK ROCK!', '#40ff40'); }, step(k, t) { w.pose = 'guitar'; w.y = Math.abs(Math.sin(t * 11)) * 10 * HK; }, end() { w.y = 0; } };
+  },
+  pogo(S) {
+    const w = S.w;
+    return {
+      d: 1.8, start() { faceOut(S); if (S.n % 2) popW(S, 'NEVER SAY DIE!', '#40ff40'); },
+      step(k, t) { w.pose = Math.floor(t / 0.4) % 2 ? 'guitar' : 'victory0'; w.y = w.ground + Math.abs(Math.sin(t * 10)) * 12 * HK; },
+      end() { w.y = w.ground; },
+    };
+  },
+  bow(S) {
+    const w = S.w;
+    return { d: 1.0, start() { faceIn(S); }, step(k) { w.pose = k > 0.15 && k < 0.85 ? 'bow' : 'idle0'; } };
+  },
+  crane(S) {
+    const w = S.w;
+    return {
+      d: 1.1, start() { faceOut(S); SND.cheer(0.6, 1); },
+      step(k, t) { w.pose = k > 0.12 ? 'crane' : 'idle0'; if (Math.random() < 0.3) FX.burst(w.x + rand(-14, 14), w.z, w.y + rand(20, 90) * HK, 'aura', 1, { col: w.def.entrance.spot }); },
+    };
+  },
+  spin(S) { // a full turn with stars trailing off his hands
+    const w = S.w;
+    return {
+      d: 1.0, start() { SND.play('whoosh', 0.6); },
+      step(k, t) {
+        const a = k * Math.PI * 2 + Math.PI * (S.s > 0 ? 0 : 1);
+        w.setHead(Math.sin(a), Math.cos(a));
+        w.pose = 'victory1';
+        const f = Math.floor(t / 0.06);
+        if (f !== this.lf) { this.lf = f; FX.burst(w.x + Math.sin(a) * 20, w.z + Math.cos(a) * 20, w.y + 80 * HK, 'star', 1, { sp: 0.2 }); }
+      },
+      end() { faceOut(S); popW(S, 'OHHH YEAH!', '#ff60c0'); SND.cheer(0.8, 1.2); },
+    };
+  },
+  point(S) { return { ...holdPose(S, 0.8, ['taunt']), end() { SND.cheer(0.5, 0.8); } }; },
+  salute(S) { return holdPose(S, 0.9, ['victory1', 'victory0'], 0.3); },
+  pose(S) { return holdPose(S, 1.2, ['victory0', 'victory1'], 0.25); },
+  earcup(S) {
+    const w = S.w;
+    return {
+      d: 1.15, start() { faceOut(S); popW(S, 'LOUDER!', '#ffffff'); SND.cheer(0.6, 0.5); },
+      step(k) { w.pose = k > 0.08 && k < 0.92 ? 'earcup' : 'idle0'; if (Math.abs(k - 0.5) < 0.01) SND.cheer(1, 1.2); },
+    };
+  },
+  flex(S) {
+    const w = S.w;
+    return {
+      d: 1.0, start() { faceOut(S); SND.cheer(0.7, 1); },
+      step(k) { w.pose = k > 0.1 ? 'flex' : 'idle0'; if (Math.random() < 0.35) FX.burst(w.x + rand(-18, 18), w.z, w.y + rand(40, 90) * HK, 'aura', 1, { col: '#ffe060' }); },
+    };
+  },
+  // whatever he wore to the ring and has not already torn off or given away comes off
+  // before the bell, facing his own camera: the hat (and shades) swept off and flung to
+  // ringside, then hands on the lapels and the robe / coat shrugged off and thrown over the
+  // top rope. The Mortician does it slowly, in silence.
+  disrobe(S) {
+    const w = S.w, g = w.def.gear || {}, solemn = !!(w.def.entrance && w.def.entrance.dark);
+    const head = !!(g.hat || g.shades), body = !!(g.coat || g.vest || g.shirt);
+    let d = 0, tA = 0, tB = 0, didA = false, didB = false, dir = [S.s, 0], cam = [0, 1];
+    return {
+      get d() { return d; },
+      start() {
+        if (!w.gearOn) return; // nothing left on: no time spent
+        const ang = !S.m.online || w.side === LOCAL_SIDE ? CAM.ang : NET.remoteAng; // his own player's camera
+        cam = fromCamA(0, 1, ang);
+        const rt = fromCamA(1, 0, ang), sx = Math.sign(w.x * rt[0] + w.z * rt[1]) || S.s;
+        const dx = rt[0] * sx, dz = rt[1] * sx, l = Math.hypot(dx, dz) || 1;
+        dir = [dx / l, dz / l]; // out over the side ropes, to his side of the picture
+        w.setHead(cam[0] + dir[0] * 0.3, cam[1] + dir[1] * 0.3); // to the camera, a quarter turn toward the throw
+        const slow = solemn ? 1.25 : 1;
+        tA = head ? 0.95 * slow : 0; tB = body ? 1.35 * slow : 0;
+        d = tA + tB + 0.25;
+      },
+      step(k, t) {
+        if (!d) return;
+        if (t < tA) {
+          if (t < tA * 0.5) { w.pose = 'doff0'; return; }
+          if (!didA) { didA = true; w.gearOn = body ? (w.gearSpr2 ? 2 : 1) : 0; tossHead(S, dir, cam, g, solemn); }
+          w.pose = 'doff1'; return;
+        }
+        const u = t - tA;
+        if (u < tB) {
+          if (u < tB * 0.5) { w.pose = 'rip0'; if (!solemn) w.x += Math.sin(t * 40) * 0.25; return; }
+          if (!didB) { didB = true; w.gearOn = 0; tossBody(S, dir, g, solemn); }
+          w.pose = u < tB * 0.8 ? 'shrug' : solemn ? 'idle0' : 'rip1'; return;
+        }
+        w.pose = 'idle0';
+      },
+      end() { if (d && w.gearOn) w.gearOn = 0; },
+    };
+  },
+  rip(S) { // the shirt (or vest) comes off - torn to shreds
+    const w = S.w;
+    let torn = false;
+    return {
+      d: 1.1, start() { faceOut(S); },
+      step(k, t) {
+        if (k < 0.55) { w.pose = 'rip0'; w.x += Math.sin(t * 70) * 0.5; return; }
+        w.pose = 'rip1';
+        if (!torn) {
+          torn = true;
+          const g = w.def.gear || {}, col = g.shirt || g.vest || g.coat || '#d82020';
+          gearOff(S);
+          FX.burst(w.x, w.z, w.y + 70 * HK, 'cloth', 7, { col, up: 1.4, sp: 0.9 });
+          SND.play('rip'); SND.cheer(1, 1.6); shake(3, 0.2);
+          popW(S, g.vest ? 'THE VEST COMES OFF!' : 'RIPPED IT TO SHREDS!', '#ffffff', 1, 1.2);
+        }
+      },
+    };
+  },
+  roar(S) {
+    const w = S.w;
+    return {
+      d: 1.0, start() { faceOut(S); popW(S, (w.def.entrance && w.def.entrance.roar) || 'RAAAAH!', '#ff8040', 2, 1); shake(4, 0.4); w.def.align === 'heel' ? SND.boo(0.7, 1.2) : SND.cheer(0.8, 1.2); },
+      step(k) { w.pose = k < 0.15 ? 'idle1' : 'victory0'; },
+    };
+  },
+  stare(S) {
+    const w = S.w;
+    return { d: 1.2, start() { faceIn(S); SND.play('thump', 0.8); }, step(k) { w.pose = 'idle0'; if (Math.abs(k - 0.55) < 0.012) { SND.play('thump', 0.8); popW(S, '...', '#a0a0a0'); } } };
+  },
+  lasso(S) {
+    const w = S.w;
+    return {
+      d: 1.2, start() { faceOut(S); popW(S, (w.def.entrance && w.def.entrance.roar) || 'YEE-HAW!', '#ffd060', 2, 1); SND.cheer(0.4, 0.8); SND.boo(0.5, 1); },
+      step(k, t) { w.pose = 'lasso'; const a = t * 14; if (Math.random() < 0.5) FX.burst(w.x + Math.cos(a) * 16, w.z + Math.sin(a) * 10, w.y + 104 * HK, 'spark', 1, { sp: 0.1 }); },
+    };
+  },
+  shiko(S) { // sumo: salt, then two thundering leg stomps
+    const w = S.w;
+    let n = 0;
+    return {
+      d: 1.5, start() { faceOut(S); FX.burst(w.x, w.z + S.s * 12, w.y + 70 * HK, 'star', 8, { sp: 0.6, up: 1.2 }); },
+      step(k) {
+        const ph = Math.floor(k * 4);
+        w.pose = ph % 2 ? 'shiko1' : 'shiko0';
+        if (ph % 2 && ph > n) { n = ph; shake(5, 0.25); SND.play('thud', 0.9); FX.burst(w.x, w.z, w.y + 2, 'dust', 8); }
+      },
+    };
+  },
+  woo(S) {
+    const w = S.w;
+    return {
+      d: 1.15, start() { faceOut(S); },
+      step(k) {
+        w.pose = k > 0.15 && k < 0.92 ? 'victory0' : 'idle0';
+        if (!this.said && k > 0.15) { this.said = true; popW(S, 'WOOOOO!', '#ffffff', 2, 1.1); SND.say('woo', { crowd: true, pitch: 230 }); SND.cheer(0.8, 1.2); FX.burst(w.x, w.z, w.y + 90 * HK, 'star', 6, { sp: 0.7 }); }
+      },
+    };
+  },
+  lights(S) { // arms raised slowly... and the lights come back up on him
+    const w = S.w, P = S.m.pres;
+    let lit = false;
+    return {
+      d: 1.6, start() { faceOut(S); },
+      step(k) {
+        w.pose = k < 0.6 ? (k < 0.25 ? 'idle0' : 'raise0') : 'victory0';
+        if (!lit && k >= 0.6) {
+          lit = true; P.darkT = 0; P.fogT = 0.35;
+          FX.doFlash(0.8, '#e8dcff'); SND.play('toll'); shake(3, 0.3);
+          SND.boo(0.6, 1.5); SND.cheer(0.6, 1.5);
+        }
+      },
+    };
+  },
+  // up the turnbuckle for the crowd (four corners in turn; a spin on top for the showman)
+  buckle(S, name) {
+    const w = S.w, m = S.m, L = RING.ROPE - 16, top = 96;
+    let cx, cz;
+    const near = camNear(S);
+    if (name === 'fourcorners') { const q = [[1, 1], [-1, 1], [-1, -1], [1, -1]][(S.corner++ + (S.s > 0 ? 0 : 2)) % 4]; cx = q[0]; cz = q[1]; }
+    else if (m.phase === 'ENTRANCE') { cx = sgn(w.x) || -S.s; cz = S.s; } // the corner on his own side on the way in
+    else { // celebrating: the two corners facing his camera, in turn
+      const qs = [[1, 1], [-1, 1], [-1, -1], [1, -1]].filter((q) => q[0] * near[0] + q[1] * near[1] > 0.1);
+      const q = qs[(S.corner++ + (w.x > 0 ? 0 : 1)) % qs.length]; cx = q[0]; cz = q[1];
+    }
+    const spin = name === 'pointspin';
+    const C = [cx * L, cz * L], D = [cx * (RING.LIM - 30), cz * (RING.LIM - 30)];
+    let from, walk, d;
+    const pump = spin ? 1.4 : 0.95;
+    return {
+      get d() { return d; },
+      start() { from = [w.x, w.z]; walk = Math.max(0.1, hyp(from, D) / 125); d = walk + 0.3 + pump + 0.3; },
+      step(k, t) {
+        if (t < walk) { const u = t / walk; place(w, [lerp(from[0], D[0], u), lerp(from[1], D[1], u)], 0); w.setHead(D[0] - from[0], D[1] - from[1]); w.pose = 'walk' + (Math.floor(t * 8) % 4); return; }
+        if (t < walk + 0.3) { const u = (t - walk) / 0.3; place(w, [lerp(D[0], C[0], u), lerp(D[1], C[1], u)], top * Math.sin(u * Math.PI * 0.5)); w.setHead(cx, cz); w.pose = 'climb1'; return; }
+        if (t < walk + 0.3 + pump) {
+          const u = t - walk - 0.3;
+          place(w, C, top);
+          if (spin && u > 0.4) { const a = (u - 0.4) / (pump - 0.4) * Math.PI * 2; w.setHead(cx * Math.cos(a) - cz * Math.sin(a), cx * Math.sin(a) + cz * Math.cos(a)); w.pose = 'taunt'; }
+          else { w.setHead(cx, cz); w.pose = spin ? 'taunt' : Math.floor(u / 0.16) % 2 ? 'victory1' : 'victory0'; }
+          if (!this.cheered) { this.cheered = true; SND.cheer(0.9, 1.2); m.excite = Math.min(1, m.excite + 0.1); if (spin) popW(S, 'CREAM OF THE CROP!', '#ff60c0'); }
+          if (Math.random() < 0.25) FX.burst(w.x, w.z, w.y + 96 * HK, 'star', 1, { sp: 0.3 });
+          return;
+        }
+        const u = clamp((t - walk - 0.3 - pump) / 0.3, 0, 1);
+        place(w, [lerp(C[0], D[0], u), lerp(C[1], D[1], u)], top * (1 - u) + Math.sin(u * Math.PI) * 10);
+        w.setHead(-cx, -cz); w.pose = u < 1 ? 'sitAir' : 'idle0';
+      },
+      end() { place(w, D, 0); w.pose = 'idle0'; },
+    };
+  },
+  // ------------------------------------------------------------ celebrations
+  clear(S) { // up off the body and a couple of steps clear of it, toward his camera
+    const w = S.w, l = S.m.result && S.m.result.loser, L = RING.LIM - 34;
+    let from, to, d;
+    return {
+      get d() { return d; },
+      start() {
+        from = [w.x, w.z];
+        to = from;
+        if (l && w.inRing()) {
+          const n = camNear(S);
+          let vx = w.x - l.x, vz = w.z - l.z, vl = Math.hypot(vx, vz);
+          if (vl < 1) { vx = n[0]; vz = n[1]; vl = 1; }
+          vx = vx / vl + n[0] * 0.8; vz = vz / vl + n[1] * 0.8; vl = Math.hypot(vx, vz) || 1;
+          to = [clamp(l.x + (vx / vl) * 78, -L, L), clamp(l.z + (vz / vl) * 78, -L, L)];
+          if (hyp(from, [l.x, l.z]) > 70) to = from;
+        }
+        d = Math.max(0.12, hyp(from, to) / 120);
+      },
+      step(k, t) {
+        place(w, [lerp(from[0], to[0], k), lerp(from[1], to[1], k)], w.ground);
+        if (hyp(from, to) > 2) { w.setHead(to[0] - from[0], to[1] - from[1]); w.pose = 'walk' + (Math.floor(t * 8) % 4); } else w.pose = 'kneelUp';
+      },
+    };
+  },
+  raise(S) { // the referee raises his hand
+    const w = S.w;
+    return { d: 1.4, start() { faceOut(S); popW(S, 'THE WINNER!', '#ffd040', 2, 1.3); }, step() { w.pose = 'victory1'; } };
+  },
+  strutdrop(S) { // a strut across the ring and a knee drop
+    const w = S.w;
+    let from, to;
+    return {
+      d: 2.2,
+      start() {
+        from = [w.x, w.z];
+        const dir = Math.abs(w.x) > 40 ? [-sgn(w.x), 0] : [sgn(w.x) || 1, 0];
+        to = [clamp(w.x + dir[0] * 80, -RING.LIM + 20, RING.LIM - 20), w.z];
+        w.setHead(to[0] - from[0], to[1] - from[1]);
+      },
+      step(k, t) {
+        if (k < 0.6) { const u = k / 0.6; place(w, [lerp(from[0], to[0], u), lerp(from[1], to[1], u)], 0); w.pose = Math.floor(t / 0.3) % 2 ? 'strut1' : 'strut0'; return; }
+        w.pose = 'kneel';
+        if (!this.dropped) { this.dropped = true; faceOut(S); SND.play('thud', 0.8); popW(S, 'WOOOOO!', '#ffffff', 2); SND.say('woo', { crowd: true, pitch: 230 }); SND.cheer(0.6, 1); SND.boo(0.6, 1); }
+      },
+    };
+  },
+  throatslash(S) {
+    const w = S.w;
+    return {
+      d: 2.0, start() { faceOut(S); },
+      step(k) {
+        w.pose = k < 0.25 ? 'kneel' : 'kneelSlash';
+        if (!this.done && k >= 0.25) { this.done = true; SND.play('toll', 0.7); popW(S, 'THE BELL TOLLS...', '#c080ff', 1, 1.4); }
+      },
+    };
+  },
+  backflip(S) {
+    const w = S.w;
+    return {
+      d: 0.85, start() { faceOut(S); SND.play('whoosh', 0.6); },
+      step(k) { w.y = w.ground + Math.sin(k * Math.PI) * 62; w.pose = k < 0.1 || k > 0.92 ? 'kneelUp' : 'tumble' + ((8 - Math.floor(k * 8)) % 8); },
+      end() { w.y = w.ground; FX.burst(w.x, w.z, w.y, 'dust', 5); SND.cheer(0.8, 1); },
+    };
+  },
+};
+ACTS.fourcorners = ACTS.buckle;
+ACTS.pointspin = ACTS.buckle;
+['ropes', 'step', 'slide', 'flip'].forEach((k) => { ACTS[k] = ACTS['enter_' + k]; });
+
+// =====================================================================
+//  The entrance director: the ring announcer, the opponent's walk-out, the player's
+//  walk-out, then the bell. Skippable at any moment (both players online).
+// =====================================================================
+const freshPres = () => ({ stage: 0, focus: -1, chy: -1, chyT: 0, dim: 0, dimT: 0, dark: 0, darkT: 0, fog: 0, fogT: 0, hype: 0, hid: [1, 1] });
+Match.prototype.setupEntrance = function () {
+  camReset();
+  this.pres = freshPres();
+  [this.p, this.c].forEach((w) => {
+    place(w, ENT.wait(ENT.side(this, w)), RING.FLOOR_Y);
+    w.setState('ENTER'); w.pose = 'idle0'; w.gearOn = w.gearSpr ? 1 : 0;
+  });
+  this.ref.x = 0; this.ref.z = -10; this.ref.setMode('center');
+  this.entrance = { t: 0, shows: [], bellT: null, bellRung: false };
+  this.announce = 'LADIES AND GENTLEMEN... THIS MATCH IS SCHEDULED FOR ONE FALL!';
+  this.pres.dimT = 0.35;
+};
+Match.prototype.startEntranceOf = function (w) {
+  const d = w.def, e = d.entrance || {}, P = this.pres;
+  P.stage++; P.focus = w.side; P.chy = w.side; P.chyT = 0;
+  P.dimT = 0.55; P.darkT = e.dark || 0; P.fogT = e.fog || 0; P.hype = 1;
+  this.announce = (P.stage === 1 ? 'INTRODUCING FIRST... FROM ' : 'AND HIS OPPONENT... FROM ') + d.from + '... ' + d.short + '!';
+  if (e.intro) SND.play(e.intro);
+  MUSIC.play(themeOf(d));
+  if (d.align === 'heel') { SND.boo(0.8, 2.2); SND.cheer(0.3, 1.2); } else SND.cheer(0.9, 2.6);
+  this.excite = 0.85;
+  const list = ['walkout', ...(e.ringside || []), 'enter_' + (e.enter || 'ropes'), ...(e.acts || []), ...(w.gearSpr ? ['disrobe'] : []), 'mark'];
+  this.entrance.shows.push(new Show(this, w, list));
+};
+Match.prototype.updatePres = function (dt) {
+  const P = this.pres;
+  if (!P) return;
+  const ease = (k, rate) => { P[k] += (P[k + 'T'] - P[k]) * Math.min(1, dt * rate); };
+  ease('dim', 2.5); ease('dark', P.darkT > P.dark ? 1.5 : 4); ease('fog', 1.2);
+  P.chyT += dt;
+  if (this.phase !== 'ENTRANCE' && !this.celeb) P.hype = Math.max(0, P.hype - dt * 0.8);
+};
+Match.prototype.updateEntrance = function (dt) {
+  const e = this.entrance, P = this.pres, p = this.p, c = this.c;
+  e.t += dt;
+  if (P.stage === 0 && e.t > 1.1) this.startEntranceOf(c); // the opponent comes out first...
+  e.shows.forEach((s) => s.update(dt));
+  const [first, second] = e.shows;
+  // ...and the player's music hits as soon as his rival is heading for his mark
+  if (P.stage === 1 && first && (first.done || first.name === 'mark')) this.startEntranceOf(p);
+  if (P.stage === 2 && first.done && second && second.done) {
+    P.stage = 3; P.focus = -1; P.chy = -1; P.dimT = 0; P.darkT = 0; P.fogT = 0;
+    e.bellT = e.t;
+    this.ref.setMode('signal'); SND.say('ring the bell'); this.announce = 'RING THE BELL!';
+  }
+  if (P.stage === 3) {
+    if (!e.bellRung && e.t - e.bellT > 0.65) { e.bellRung = true; SND.play('bells'); }
+    if (e.t - e.bellT > 1.35) { this.skipEntrance(); return; }
+  }
+  // whoever has finished waits on his mark, sizing the other man up
+  e.shows.forEach((s) => { if (s.done) { const w = s.w; w.pose = Math.floor(e.t * 2 + w.side) % 2 ? 'idle1' : 'idle0'; if (P.stage === 3) w.faceToward(w.opp); } });
+  this.ref.update(dt, this);
+  this.updatePres(dt);
+};
+// snap straight to the opening bell (also the end of an unskipped entrance)
+Match.prototype.skipEntrance = function () {
+  const p = this.p, c = this.c, e = this.entrance;
+  p.x = -18; p.z = 78; p.y = 0; c.x = 18; c.z = -78; c.y = 0;
+  p.faceToward(c); c.faceToward(p);
+  p.setState('IDLE'); c.setState('IDLE');
+  [p, c].forEach((w) => { if (w.gearOn) FX.burst(w.x, w.z, w.y + 50 * HK, 'spark', 10, { sp: 1.1 }); }); // skipped: it vanishes
+  p.gearOn = c.gearOn = 0;
+  this.ref.x = -110; this.ref.z = -40;
+  const rung = e && e.bellRung;
+  this.entrance = { t: 9, shows: [], bellT: null, bellRung: true, skipped: !rung };
+  Object.assign(this.pres || (this.pres = freshPres()), { stage: 4, focus: -1, chy: -1, dim: 0, dimT: 0, dark: 0, darkT: 0, fog: 0, fogT: 0, hid: [0, 0] });
+  MUSIC.stop();
+  if (!rung && !this.demo) SND.play('bells');
+  this.beginMatch();
+};
+
+// =====================================================================
+//  Victory celebrations: the referee raises his hand, the camera moves in, confetti
+//  falls, and the winner loops through his own celebration (in his theme music) while
+//  the post-match menu slides in underneath.
+// =====================================================================
+Match.prototype.updateCelebration = function (dt) {
+  const r = this.result;
+  if (!r || !r.winner) return;
+  const w = r.winner, l = r.loser, P = this.pres;
+  if (!this.celeb && this.pt >= 0.9) {
+    let list = (w.def.victory || ['pose']).slice();
+    if (!w.inRing()) list = list.filter((n) => !MOVING_ACTS.has(n)); // won outside: celebrate on the spot
+    if (!list.length) list = ['pose'];
+    w.setState('CELEBRATE'); w.y = w.ground; w.vx = w.vz = 0; w.gearOn = false;
+    if (l.state !== 'KNOCKDOWN') l.knockdown(Infinity, 'lieUp'); else l.sub.time = Infinity;
+    this.celeb = new Show(this, w, ['clear', 'raise', ...list], { loop: true, from: 2 });
+    this.ref.setMode('raise', { w });
+    MUSIC.play(themeOf(w.def));
+    P.hype = 1;
+    this.confetti(); FX.doFlash(0.3);
+  }
+  if (!this.celeb) return;
+  this.celeb.update(dt);
+  this.confT = (this.confT || 1.3) - dt;
+  if (this.confT <= 0) { this.confT = 1.3; this.confetti(); }
+  if (this.ref.mode === 'raise' && this.celeb.i > 1) this.ref.setMode('aside', { w });
+};
+Match.prototype.confetti = function () {
+  for (let i = 0; i < 3; i++) FX.burst(rand(-120, 120), rand(-110, 110), 230 + rand(0, 40), 'confetti', 12, { sp: 0.35 });
+};
+// ring card data: 1989 weight classes
+function weightClass(def) {
+  const lb = parseInt(def.wt, 10) || 0;
+  return lb < 200 ? 'JUNIOR HEAVYWEIGHT' : lb < 235 ? 'LIGHT HEAVYWEIGHT' : lb < 300 ? 'HEAVYWEIGHT' : lb < 420 ? 'SUPER HEAVYWEIGHT' : 'GIANT CLASS';
+}
+
+// =====================================================================
 //  RENDERING: zoomed 2.5D ring with depth sorting, wrestlers, HUD
 // =====================================================================
 const ART = {};
@@ -6219,7 +7132,7 @@ function drawArenaBG(ctx) {
 }
 // dark crowd silhouettes packed right behind the far ropes
 function crowdBaseY() { return CAM.CY + (-(RING.RAIL + 4) - CAM.fz) * CAM.SZ - RING.FLOOR_Y; }
-function drawCrowdBack(ctx, t, excite) {
+function drawCrowdBack(ctx, t, excite, boost = 0) {
   const rows = ART.crowdBack, base = crowdBaseY();
   const n = rows.length;
   for (let i = 0; i < n; i++) {
@@ -6233,7 +7146,7 @@ function drawCrowdBack(ctx, t, excite) {
     for (let x = -off; x < VW; x += w) ctx.drawImage(img, x, y);
   }
   // camera flashbulbs in the dark
-  const top = base - n * 34, nb = Math.floor(excite * excite * 7);
+  const top = base - n * 34, nb = Math.floor(excite * excite * 7 + boost * 7); // entrances and celebrations: a sea of flashbulbs
   for (let i = 0; i < nb; i++) {
     if (Math.random() < 0.35) {
       const fx = randi(0, VW), fy = randi(Math.max(70, top), Math.max(80, base - 30));
@@ -6267,7 +7180,9 @@ const SIDES = [
 ];
 const ROPE_COLS = [['#f0f0f8', '#5a5a6a'], ['#e82a2a', '#6a0a0a'], ['#2c4ce0', '#0a1860']];
 const ROPE_COLS2 = [['#2c4ce0', '#0a1860'], ['#f0f0f8', '#5a5a6a'], ['#e82a2a', '#6a0a0a']];
-const CORNER_PAD = ['#d02020', '#e8e8f0', '#2040d0', '#e8e8f0'];
+// colour-coded corners, so the ring's orientation reads at a glance whichever way it has
+// swung: red and blue face each other across one diagonal, white and gold across the other
+const CORNER_PAD = ['#d02020', '#e8e8f0', '#2040d0', '#f0b818'];
 
 function strokeSeg(ctx, A, B, w, col) {
   ctx.strokeStyle = col; ctx.lineWidth = w;
@@ -6322,7 +7237,15 @@ function buildDrawList(m) {
         pxRect(ctx, x - 5, top[1] + 2, 10, bot[1] - top[1] - 2, '#7a82a0');
         pxRect(ctx, x - 5, top[1] + 2, 3, bot[1] - top[1] - 2, '#c8d0e8');
         pxRect(ctx, x + 3, top[1] + 2, 2, bot[1] - top[1] - 2, '#4a5068');
-        pxRect(ctx, x - 8, top[1] - 4, 16, 6, '#d0d8f0');
+        // a corner-coloured cap and pennant on top of the post
+        const pc = CORNER_PAD[ci], flap = Math.round(Math.sin(G.t * 6 + ci * 1.7) * 2);
+        pxRect(ctx, x - 1, top[1] - 30, 2, 28, '#0c0c16');
+        pxRect(ctx, x, top[1] - 30, 1, 28, '#c8d0e8');
+        const fx = top[0] >= CAM.CX ? 1 : -1; // the pennant flies away from the middle of the picture
+        for (let r = 0; r < 12; r++) { const len = Math.round(16 - Math.abs(r - 5.5) * 2.2) + (r > 3 && r < 8 ? flap : 0); pxRect(ctx, fx > 0 ? x + 1 : x - 1 - len, top[1] - 30 + r, len, 1, r === 0 || r === 11 ? shade(pc, 0.6) : r < 3 ? tint(pc, 0.35) : pc); }
+        pxRect(ctx, x - 9, top[1] - 5, 18, 7, '#08080e');
+        pxRect(ctx, x - 8, top[1] - 4, 16, 5, pc);
+        pxRect(ctx, x - 8, top[1] - 4, 16, 2, tint(pc, 0.45));
         ROPE_H.forEach((h) => {
           const p = proj(wx, wz, h);
           pxRect(ctx, x - 11, p[1] - 9, 22, 18, '#08080e');
@@ -6371,6 +7294,12 @@ function buildDrawList(m) {
     if (w.state === 'PINNING' && m.pin) d = Math.max(rz, flatKey(m.pin.d)) + 0.6;
     else if (w.state === 'CORNER_ATK') d += 0.8;
     list.push({ d, layer: outsideBehind ? 0 : 1, f: (ctx) => drawWrestler(ctx, w, m) });
+  });
+  // robes and hats thrown off before the bell: depth-sorted with the ropes and bodies
+  FX.parts.forEach((p) => {
+    if (p.kind !== 'robe' && p.kind !== 'hat') return;
+    const rz = toCam(p.x, p.z)[1], out = Math.abs(p.x) > RING.APRON || Math.abs(p.z) > RING.APRON;
+    list.push({ d: p.landed ? rz - 3 : rz, layer: out && rz < 0 ? 0 : 1, f: (ctx) => drawGarment(ctx, p) });
   });
   // referee
   const r = m.ref, rrz = toCam(r.x, r.z)[1];
@@ -6468,8 +7397,9 @@ function drawRings(ctx) {
 }
 const LYING_POSES = new Set(['lieUp', 'lieDown', 'lieHooked', 'liePress', 'coverHook', 'coverX', 'press', 'legsUp', 'splash', 'pin', 'bridge', 'fig4']);
 function drawWrestler(ctx, w, m) {
-  // robes, coats and hats are worn on the way to the ring and come off at the bell
-  const sheet = w.gearSpr && m && m.phase === 'ENTRANCE' ? w.gearSpr : w.spr;
+  if (m && m.pres && m.pres.hid && m.pres.hid[w.side]) return; // still backstage
+  // robes, coats, hats and shades are worn on the way to the ring (until he takes them off)
+  const sheet = w.gearOn === 2 && w.gearSpr2 ? w.gearSpr2 : w.gearSpr && w.gearOn ? w.gearSpr : w.spr;
   const pk = pickSprite(sheet, w), spr = pk.spr;
   const P = proj(w.x, w.z, w.y);
   const G0 = proj(w.x, w.z, w.ground);
@@ -6547,7 +7477,7 @@ function drawRef(ctx, r) {
 // the foreground body hides the other one, show a faint see-through silhouette of it.
 let xrayC = null, xrayX = null;
 function drawXray(ctx, m) {
-  if (!m || !m.p._pk || !m.c._pk || m.pin) return; // (a cover is meant to hide the man under it)
+  if (!m || !m.p._pk || !m.c._pk || m.pin || m.phase === 'MATCH_END' || m.phase === 'ENTRANCE') return; // (a cover is meant to hide the man under it)
   const [fr, bk] = m.p._pk.rz >= m.c._pk.rz ? [m.p._pk, m.c._pk] : [m.c._pk, m.p._pk];
   if (fr.rz - bk.rz < 4) return;
   const box = (k) => { const b = k.box; return [b[0], b[1], b[2] - b[0], b[3] - b[1]]; };
@@ -6566,8 +7496,87 @@ function drawXray(ctx, m) {
   ctx.save(); ctx.globalAlpha = 0.34; ctx.drawImage(xrayC, 0, 0, w, h, ox, oy, w, h); ctx.restore();
 }
 
+// a thrown-off robe / jacket / vest or hat, rasterized once as a chunky sprite of its own
+const _garm = new Map();
+function garmentImg(p, back) {
+  const key = [p.kind, p.col, p.trim, p.tex, p.len, p.band, p.wide, back ? 1 : 0].join('|');
+  let c = _garm.get(key);
+  if (c) return c;
+  c = document.createElement('canvas');
+  const x = c.getContext('2d');
+  const px = (col, X, Y, w = 1, h = 1) => { x.fillStyle = col; x.fillRect(X, Y, w, h); };
+  const col = back ? shade(p.col, 0.72) : p.col, dark = shade(p.col, back ? 0.55 : 0.78), trim = back ? shade(p.trim, 0.75) : p.trim;
+  if (p.kind === 'hat') {
+    const bw = p.wide ? 34 : 26, cw = p.wide ? 16 : 14;
+    c.width = bw + 4; c.height = 20;
+    const cx = c.width / 2;
+    for (let y = 0; y < 6; y++) { const hw = Math.round((bw / 2) * Math.sqrt(1 - ((y - 2.5) / 3.2) ** 2)); px(y < 3 ? col : dark, cx - hw, 12 + y, hw * 2, 1); }
+    for (let y = 0; y < 11; y++) { const hw = y < 2 ? cw / 2 - 2 + y : cw / 2; px(y > 7 ? p.band : col, cx - hw, 3 + y, hw * 2, 1); px(dark, cx + hw - 3, 3 + y, 3, 1); }
+  } else {
+    const vest = p.len < 0, robe = !vest && p.len > 0.6;
+    const L = vest ? 30 : Math.round(28 + 52 * p.len), sh = vest ? 11 : 12, hem = robe ? 18 : vest ? 12 : 13;
+    const sl = vest ? 0 : Math.min(L - 4, 34);
+    c.width = 72; c.height = L + 8;
+    const cx = 36;
+    for (let y = 0; y < L; y++) { // the body, flaring from the shoulders to the hem
+      const hw = Math.round(sh + (hem - sh) * (y / L));
+      px(col, cx - hw, 2 + y, hw * 2, 1);
+      px(dark, cx + hw - 4, 2 + y, 4, 1);
+    }
+    for (let y = 0; y < sl; y++) { // sleeves hanging out and down from the shoulders
+      const o = Math.round(sh - 2 + y * 0.42);
+      px(col, cx - o - 8, 3 + y, 8, 1); px(dark, cx + o, 3 + y, 8, 1);
+      if (y >= sl - 3) { px(trim, cx - o - 8, 3 + y, 8, 1); px(trim, cx + o, 3 + y, 8, 1); }
+    }
+    if (!back) { // collar notch, the open front edged in trim
+      for (let y = 0; y < 6; y++) x.clearRect(cx - (6 - y), 2 + y, (6 - y) * 2, 1);
+      for (let y = 0; y < L; y++) { const o = y < 6 ? 6 - y : 0; px(trim, cx - o - 2, 2 + y, 2, 1); px(trim, cx + o, 2 + y, 2, 1); }
+    } else for (let y = 0; y < 3; y++) px(trim, cx - 7, 2 + y, 14, 1); // the collar, seen from behind
+    const hw = Math.round(hem);
+    px(trim, cx - hw, L, hw * 2, 2); // hem
+    if (p.tex === 'sequin') for (let i = 0; i < 46; i++) { const yy = 3 + ((i * 37) % (L - 4)), xx = cx - sh + ((i * 53) % (sh * 2)); px(i % 3 ? '#ffffff' : trim, xx, yy, 1, 1); }
+    if (p.tex === 'fringe') {
+      for (let i = 0; i < hw * 2; i += 2) px(trim, cx - hw + i, L + 2, 1, 4);
+      for (let y = 4; y < sl; y += 2) { const o = Math.round(sh - 2 + y * 0.42); px(trim, cx - o - 10, 3 + y, 2, 1); px(trim, cx + o + 8, 3 + y, 2, 1); }
+    }
+  }
+  // a one-pixel dark outline around the whole shape, with a light rim along its top-left
+  // edges so even a black coat or hat reads against a darkened arena
+  const id = x.getImageData(0, 0, c.width, c.height), d = id.data, W = c.width, Hh = c.height, src = new Uint8Array(W * Hh);
+  for (let i = 0; i < W * Hh; i++) src[i] = d[i * 4 + 3] > 0 ? 1 : 0;
+  const [rr, rg, rb] = rgb(tint(p.col, back ? 0.28 : 0.42));
+  for (let y = 0; y < Hh; y++) for (let x0 = 0; x0 < W; x0++) {
+    const i = y * W + x0;
+    if (src[i] && ((y > 0 && !src[i - W]) || (x0 > 0 && !src[i - 1]))) { d[i * 4] = rr; d[i * 4 + 1] = rg; d[i * 4 + 2] = rb; }
+  }
+  const [or, og, ob] = rgb(OUTLINE);
+  for (let y = 0; y < Hh; y++) for (let x0 = 0; x0 < W; x0++) {
+    const i = y * W + x0;
+    if (src[i]) continue;
+    if ((x0 > 0 && src[i - 1]) || (x0 < W - 1 && src[i + 1]) || (y > 0 && src[i - W]) || (y < Hh - 1 && src[i + W])) { d[i * 4] = or; d[i * 4 + 1] = og; d[i * 4 + 2] = ob; d[i * 4 + 3] = 255; }
+  }
+  x.putImageData(id, 0, 0);
+  _garm.set(key, c);
+  return c;
+}
+function drawGarment(ctx, p) {
+  const P = proj(p.x, p.z, p.y);
+  let sx = 1, sy = 1, back = false;
+  if (p.landed) sy = p.kind === 'hat' ? 0.62 : 0.34; // lying on the floor
+  else if (p.kind === 'robe') { const f = Math.cos(p.life * 7 + p.ph * 6); sx = 0.3 + 0.7 * Math.abs(f); back = f < 0; } // billowing
+  else { const f = Math.cos(p.life * 5 + p.ph * 3); sy = 0.45 + 0.55 * Math.abs(f); }
+  const img = garmentImg(p, back), left = p.max - p.life;
+  ctx.save();
+  if (left < 0.6) ctx.globalAlpha = Math.max(0, left / 0.6);
+  ctx.translate(Math.round(P[0]), Math.round(P[1]));
+  if (!p.landed) ctx.rotate(p.rot);
+  ctx.scale(sx * PIX * (p.flip || 1), sy * PIX);
+  ctx.drawImage(img, -img.width / 2, p.landed ? -img.height : -img.height / 2);
+  ctx.restore();
+}
 function drawParticles(ctx) {
   for (const p of FX.parts) {
+    if (p.kind === 'robe' || p.kind === 'hat') continue; // drawn with the bodies
     const P = proj(p.x, p.z, p.y);
     const k = 1 - p.life / p.max;
     const X = Math.round(P[0]), Y = Math.round(P[1]);
@@ -6586,6 +7595,19 @@ function drawParticles(ctx) {
       ctx.fillStyle = p.col; ctx.globalAlpha = k;
       ctx.fillRect(X, Y, 2, 5);
       ctx.globalAlpha = 1;
+    } else if (p.kind === 'confetti') { // flutters: shows its face, then its edge
+      const f = Math.floor(p.life * 9 + p.ph * 5) % 3;
+      ctx.fillStyle = f === 1 ? shade(p.col, 0.7) : p.col;
+      if (f === 2) ctx.fillRect(X, Y, 1, 3); else ctx.fillRect(X, Y, 4, 3);
+    } else if (p.kind === 'cloth') { // a torn scrap of shirt tumbling through the air
+      const f = Math.floor(p.life * 8 + p.ph * 4) % 2;
+      ctx.fillStyle = OUTLINE; ctx.fillRect(X - 1, Y - 1, f ? 10 : 7, f ? 6 : 9);
+      ctx.fillStyle = p.col; ctx.fillRect(X, Y, f ? 8 : 5, f ? 4 : 7);
+      ctx.fillStyle = shade(p.col, 0.7); ctx.fillRect(X, Y + (f ? 3 : 6), f ? 8 : 5, 1);
+    } else if (p.kind === 'shades') {
+      ctx.fillStyle = OUTLINE; ctx.fillRect(X - 1, Y - 1, 12, 5);
+      ctx.fillStyle = p.col; ctx.fillRect(X, Y, 4, 3); ctx.fillRect(X + 6, Y, 4, 3);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(X + 1, Y, 1, 1); ctx.fillRect(X + 7, Y, 1, 1);
     } else {
       ctx.fillStyle = p.col;
       if (p.kind === 'spark') ctx.fillRect(X, Y, 5, 2); else ctx.fillRect(X, Y, 3, 4);
@@ -6621,8 +7643,11 @@ function drawMatchScene(ctx, m, t) {
   worldTransform(ctx);
   drawGroundTex(ctx, ART.floor, ART.floor.width / 2, RING.FLOOR_Y);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  drawCrowdBack(ctx, t, m ? m.excite : 0.3);
+  const P = m && m.pres;
+  drawCrowdBack(ctx, t, m ? m.excite : 0.3, P ? P.hype : 0);
   drawCrowdFront(ctx, t, m ? m.excite : 0.3);
+  // the house lights go down for the entrances (the ring itself stays lit)
+  if (P && P.dim > 0.01) { ctx.fillStyle = 'rgba(2,2,16,' + (P.dim * 0.6).toFixed(3) + ')'; ctx.fillRect(0, 0, VW, H); }
   worldTransform(ctx);
   const list = buildDrawList(m);
   const back = list.filter((d) => d.layer === 0).sort((a, b) => a.d - b.d);
@@ -6632,10 +7657,27 @@ function drawMatchScene(ctx, m, t) {
   drawRings(ctx);
   front.forEach((d) => d.f(ctx));
   drawXray(ctx, m);
+  if (P) drawStage(ctx, m, t);
   if (m) drawYouMarker(ctx, m);
   drawParticles(ctx);
   drawPopups(ctx);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  sweepBlur(ctx);
+}
+// motion blur while the ring swings round: each frame of the sweep keeps a fading ghost
+// of the last (strongest as the whip-pan starts, gone as it settles). The HUD is drawn
+// afterwards, so it stays sharp.
+const BLUR = { c: null, x: null, ok: false };
+function sweepBlur(ctx) {
+  const s = camSweep(), cv0 = ctx.canvas;
+  if (s < 0.02) { BLUR.ok = false; return; }
+  if (!BLUR.c || BLUR.c.width !== cv0.width || BLUR.c.height !== cv0.height) {
+    BLUR.c = document.createElement('canvas'); BLUR.c.width = cv0.width; BLUR.c.height = cv0.height;
+    BLUR.x = BLUR.c.getContext('2d'); BLUR.ok = false;
+  }
+  if (BLUR.ok) { ctx.save(); ctx.globalAlpha = 0.42 * s; ctx.drawImage(BLUR.c, 0, 0); ctx.restore(); }
+  BLUR.x.globalCompositeOperation = 'copy'; BLUR.x.drawImage(cv0, 0, 0); BLUR.x.globalCompositeOperation = 'source-over';
+  BLUR.ok = true;
 }
 
 // ------------------------------------------------------------------ HUD
@@ -6679,7 +7721,7 @@ function drawSignal(ctx, right, y) {
 // online: a little arrow and 1P / 2P over your own man at the bell and in close contact,
 // so nobody loses track of who is who (mirror matches above all)
 function drawYouMarker(ctx, m) {
-  if (!m.online || !isMatchState(G.state)) return;
+  if (!m.online || !isMatchState(G.state) || m.phase === 'ENTRANCE') return;
   const w = localW(m);
   if (!w._pk || !(m.time < 3.5 || m.grapple || m.pin || m.scripts.length || m.p.def.id.replace('_alt', '') === m.c.def.id.replace('_alt', ''))) return;
   // over his head, at a fixed on-screen size whatever the camera zoom
@@ -6742,10 +7784,10 @@ function drawHUD(ctx, m, t) {
   // bottom panel
   pxRect(ctx, 0, H - 30, VW, 30, 'rgba(4,4,16,0.9)');
   pxRect(ctx, 0, H - 31, VW, 1, '#4a5cff');
-  if (m.announce) drawTextS(ctx, m.announce, VW / 2, H - 20, '#ffd040', 1, 'center');
+  if (m.announce) drawTextS(ctx, m.announce, VW / 2, m.phase === 'ENTRANCE' ? 150 : H - 20, '#ffd040', 1, 'center');
   else if (m.demo) {
     if (Math.floor(t * 2) % 2) drawTextS(ctx, KEYTXT('DEMO PLAY - PRESS ENTER TO INSERT COIN', 'DEMO PLAY - TAP START TO INSERT COIN'), VW / 2, H - 20, '#ffd040', 1, 'center');
-  } else {
+  } else if (m.phase !== 'ENTRANCE' && m.phase !== 'MATCH_END') { // no control hints over the show
     let hint = KEYTXT('Z PUNCH  X KICK  C GRAPPLE/PIN  SHIFT+DIR RUN', 'Z PUNCH  X KICK  C GRAPPLE/PIN  RUN+STICK SPRINT');
     const p = localW(m), o = remoteW(m);
     if (!p.inRing()) hint = p.weapon ? 'Z SWING WEAPON  X DROP IT  WALK INTO RING TO ENTER' : 'Z GRAB WEAPON  WALK INTO THE APRON TO RE-ENTER';
@@ -6812,6 +7854,107 @@ function drawFlash(ctx) {
   }
 }
 
+// ------------------------------------------------------------------ the TV show
+// spotlight, house lights, fog and ringside camera flashes (drawn in the world transform)
+function drawStage(ctx, m, t) {
+  const P = m.pres;
+  const f = P.focus >= 0 && !(P.hid && P.hid[P.focus]) ? (P.focus === 0 ? m.p : m.c) : null;
+  // the dark ones walk out with the house lights down: all but the man in the spotlight
+  if (P.dark > 0.02) {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = 'rgba(6,0,18,' + (P.dark * 0.78).toFixed(3) + ')'; ctx.fillRect(0, 0, VW, H);
+    ctx.restore();
+  }
+  if (P.fog > 0.02) drawFog(ctx, P.fog, t);
+  if (f) {
+    const col = (f.def.entrance && f.def.entrance.spot) || '#ffffff', [r, g, b] = rgb(col);
+    const B = proj(f.x, f.z, f.ground), T = proj(f.x + 30, f.z - 60, f.ground + 420);
+    const a = 0.09 + P.dark * 0.12 + P.dim * 0.06;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + a.toFixed(3) + ')';
+    ctx.beginPath(); ctx.moveTo(T[0] - 12, T[1]); ctx.lineTo(T[0] + 12, T[1]); ctx.lineTo(B[0] + 58, B[1]); ctx.lineTo(B[0] - 58, B[1]); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + Math.min(0.35, a * 1.8).toFixed(3) + ')';
+    ctx.beginPath(); ctx.ellipse(B[0], B[1], 60, 17, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    if (P.dark > 0.2) drawWrestler(ctx, f, m); // he stays lit in the dark
+  }
+  // flashbulbs popping all around ringside while the place is going wild
+  if (P.hype > 0.05) for (let i = 0; i < 3; i++) {
+    if (Math.random() > P.hype * 0.3) continue;
+    const side = randi(0, 3), along = rand(-1, 1) * RING.RAIL;
+    const x = side < 2 ? (side ? 1 : -1) * RING.RAIL : along, z = side < 2 ? along : (side === 2 ? 1 : -1) * RING.RAIL;
+    const q = proj(x, z, RING.FLOOR_Y + rand(90, 170)), s = randi(3, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(q[0] - s, q[1] - 1, s * 2 + 1, 3); ctx.fillRect(q[0] - 1, q[1] - s, 3, s * 2 + 1);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(q[0] - s * 2, q[1] - s * 2, s * 4, s * 4);
+  }
+}
+// low-lying fog rolling around the floor and over the apron
+function drawFog(ctx, amt, t) {
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * Math.PI * 2 + t * 0.05 + Math.sin(i * 3.1) * 0.2;
+    const R = 212 + Math.sin(i * 1.7 + t * 0.4) * 30;
+    const q = proj(Math.cos(a) * R, Math.sin(a) * R, RING.FLOOR_Y + 8 + Math.sin(t * 0.7 + i) * 4);
+    ctx.fillStyle = 'rgba(176,160,214,' + (0.17 * amt).toFixed(3) + ')';
+    ctx.beginPath(); ctx.ellipse(q[0], q[1], 64 + (i % 3) * 14, 16 + (i % 2) * 5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+}
+// lower-third "tale of the tape" chyron, 1989 network style, while a man makes his entrance
+const _chyNames = new Map();
+function drawChyron(ctx, m) {
+  const P = m.pres;
+  if (!P) return;
+  if (P.chy >= 0 && m.phase === 'ENTRANCE') m._chy = { side: P.chy, t: P.chyT, out: 0 };
+  else if (m._chy) { // slide out on the clock, not per drawn frame
+    if (m._chy.outAt == null) m._chy.outAt = G.t;
+    m._chy.out = Math.max(1e-3, G.t - m._chy.outAt);
+    if (m._chy.out > 0.4 || m.phase !== 'ENTRANCE') { m._chy = null; return; }
+  }
+  const c = m._chy;
+  if (!c) return;
+  const w = c.side === 0 ? m.p : m.c, d = w.def;
+  const col = (d.entrance && d.entrance.spot) || '#ffd040', col2 = d.look.trunks || '#3050ff';
+  const kin = easeOut(clamp(c.t / 0.35, 0, 1)), kout = c.out ? clamp(c.out / 0.35, 0, 1) ** 2 : 0;
+  const bw = 460, bh = 88, y0 = H - 128;
+  const x0 = Math.round(VW / 2 - bw / 2 - (1 - kin) * (VW / 2 + bw) + kout * (VW / 2 + bw));
+  // panel: navy with the wrestler's colours sweeping across
+  ctx.fillStyle = 'rgba(6,8,30,0.93)'; ctx.fillRect(x0, y0, bw, bh);
+  ctx.fillStyle = col; ctx.fillRect(x0, y0, bw, 3); ctx.fillRect(x0, y0 + bh - 6, bw * 0.62, 6);
+  ctx.fillStyle = col2; ctx.fillRect(x0 + bw * 0.62, y0 + bh - 6, bw * 0.38, 6);
+  for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? col2 : col; ctx.beginPath(); ctx.moveTo(x0 + bw - 70 + i * 14, y0 + 3); ctx.lineTo(x0 + bw - 62 + i * 14, y0 + 3); ctx.lineTo(x0 + bw - 76 + i * 14, y0 + bh - 6); ctx.lineTo(x0 + bw - 84 + i * 14, y0 + bh - 6); ctx.closePath(); ctx.fill(); }
+  // portrait
+  const pt = PORTRAITS[w.id] || PORTRAITS[d.id];
+  if (pt) { pxRect(ctx, x0 + 7, y0 + 10, 66, 66, col); ctx.drawImage(pt, x0 + 8, y0 + 11, 64, 64); }
+  // name, billing, weight class, finisher
+  const key = d.id + col;
+  if (!_chyNames.has(key)) _chyNames.set(key, chromeText(d.name, 2, '#ffffff', col, shade(col, 0.45)));
+  ctx.drawImage(_chyNames.get(key), x0 + 82, y0 + 9);
+  drawText(ctx, billLine(d, bw - 82 - 92), x0 + 82, y0 + 32, '#ffffff');
+  drawText(ctx, weightClass(d) + '   ' + d.ht + '  ' + d.wt, x0 + 82, y0 + 45, col);
+  drawText(ctx, 'FINISHER: ' + finName(d), x0 + 82, y0 + 58, '#ff7070');
+  drawText(ctx, d.align === 'heel' ? 'RULE BREAKER' : 'FAN FAVORITE', x0 + 82, y0 + 71, d.align === 'heel' ? '#ff9040' : '#60ff90');
+  // the network bug: a blinking LIVE light
+  pxRect(ctx, x0 + bw - 54, y0 - 13, 54, 13, 'rgba(6,8,30,0.93)');
+  if (Math.floor(G.t * 2) % 2) { pxRect(ctx, x0 + bw - 49, y0 - 9, 5, 5, '#ff2020'); }
+  drawText(ctx, 'LIVE', x0 + bw - 40, y0 - 10, '#ffffff');
+  // scanlines
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  for (let y = y0; y < y0 + bh; y += 2) ctx.fillRect(x0, y, bw, 1);
+}
+// billing line, shortened until it clears the stripes: drop ", USA", then the state, then cut
+function billLine(d, maxW) {
+  const reg = String(d.region || ''), short = reg.replace(/,\s*USA$/i, '');
+  const tries = [d.style + '  -  FROM ' + d.from + (reg ? ', ' + reg : ''), d.style + '  -  FROM ' + d.from + (short ? ', ' + short : ''), d.style + '  -  FROM ' + d.from, d.style];
+  for (const t of tries) if (textW(t) <= maxW) return t;
+  return d.style.slice(0, Math.floor((maxW + 1) / 6));
+}
+function drawSkipPrompt(ctx, m) {
+  if (m.phase !== 'ENTRANCE' || m.demo || !m.pres || m.pres.stage >= 3) return;
+  if (Math.floor(G.t * 2.5) % 2) return;
+  drawTextO(ctx, m.skipAsked ? 'SKIPPING...' : KEYTXT('PRESS ANY BUTTON TO SKIP', 'TAP TO SKIP'), VW - 10, H - 18, '#ffffff', 1, 'right');
+}
+
+
 // =====================================================================
 //  GAME FLOW: attract, select, world tour map, matches, continue,
 //  championship ending, name entry, leaderboard
@@ -6863,7 +8006,7 @@ function submitEntry(name) {
 function setState(s) {
   G.state = s; G.st = 0;
   // bake the next fight's wrestlers in the background while the map / tale of the tape is up
-  if (s === 'MAP_INTERMISSION' && G.pdef) { [G.ladder[G.round], G.pdef.id].forEach((id) => { BAKER.want(SPRITES[id], true); BAKER.want(SPRITES[id + '_gear']); }); BAKER.want(SPRITES.ref); }
+  if (s === 'MAP_INTERMISSION' && G.pdef) { [G.ladder[G.round], G.pdef.id].forEach((id) => { BAKER.want(SPRITES[id], true); BAKER.want(SPRITES[id + '_gear']); BAKER.want(SPRITES[id + '_gear2']); }); BAKER.want(SPRITES.ref); }
   if (s === 'ATTRACT_TITLE') { G.attract = 'title'; G.at = 0; G.demo = null; G.match = null; LOCAL_SIDE = 0; NET.reset(); camReset(); MUSIC.play('title'); SND.crowdSilence(); }
   if (s === 'CHAR_SELECT') { G.selDone = 0; MUSIC.play('select'); SND.crowdSilence(); }
   if (s === 'MAP_INTERMISSION') { G.mapT = 0; MUSIC.play('select'); SND.crowdSilence(); }
@@ -6892,7 +8035,7 @@ function beginTour() {
   setState('MAP_INTERMISSION');
 }
 // everything the fight can show is baked before the bell (usually already done in the background)
-function readySheets(...ids) { ids.forEach((id) => { BAKER.flush(SPRITES[id]); BAKER.flush(SPRITES[id + '_gear']); }); BAKER.flush(SPRITES.ref); }
+function readySheets(...ids) { ids.forEach((id) => { BAKER.flush(SPRITES[id]); BAKER.flush(SPRITES[id + '_gear']); BAKER.flush(SPRITES[id + '_gear2']); }); BAKER.flush(SPRITES.ref); }
 function startMatch() {
   FX.reset();
   const opp = ALL_W[G.ladder[G.round]];
@@ -6963,7 +8106,7 @@ const UPD = {
     if (selMove()) { SND.play('select'); G.lastBezel = 0; }
     if (INPUT.hit('start') || INPUT.hit('punch') || INPUT.hit('grab') || G.st > SEL_TIME) {
       G.pdef = selResolve();
-      BAKER.want(SPRITES[G.pdef.id], true); BAKER.want(SPRITES[G.pdef.id + '_gear']);
+      BAKER.want(SPRITES[G.pdef.id], true); BAKER.want(SPRITES[G.pdef.id + '_gear']); BAKER.want(SPRITES[G.pdef.id + '_gear2']);
       G.selDone = 0.001;
       SND.play('confirm'); SND.cheer(0.6, 1.2);
       FX.doFlash(0.6);
@@ -6982,7 +8125,8 @@ const UPD = {
     if (m.online) { NET.matchStep(dt, m); return; } // no pausing a live match against a person
     if (INPUT.hit('pause') && m.phase !== 'MATCH_END') { G.paused = !G.paused; SND.setDuck(G.paused ? 0.3 : 1); SND.play('select'); }
     if (G.paused) return;
-    if (m.phase === 'ENTRANCE' && (INPUT.hit('start') || INPUT.hit('punch')) && m.entrance.t > 0.4) m.skipEntrance();
+    // any button (keys, pad, the touch buttons or a tap on the screen) skips straight to the bell
+    if (m.phase === 'ENTRANCE' && (INPUT.anyAction() || INPUT.hit('run')) && m.entrance.t > 0.4) m.skipEntrance();
     m.update(dt);
     FX.update(dt);
     G.state = m.phase;
@@ -7035,7 +8179,7 @@ const UPD = {
 // most screens can be driven without hunting for a button. Matches ignore it.
 function canvasTap(gx, gy) {
   const st = G.state, x = gx - (fullView() ? 0 : (VW - W) / 2), y = gy;
-  if (isMatchState(st)) { if (G.paused) INPUT.tap('pause'); return; }
+  if (isMatchState(st)) { if (G.paused) INPUT.tap('pause'); else if (G.match && G.match.phase === 'ENTRANCE') INPUT.tap('start'); return; }
   if (st === 'ATTRACT_TITLE') {
     if (G.attract === 'title' && y >= TITLE_MENU_Y - 4 && y <= TITLE_MENU_Y + 26) G.menu = x < 167 ? 0 : x < 309 ? 1 : 2;
     INPUT.tap('start'); return;
@@ -7094,7 +8238,7 @@ function finishName() {
 function matchEndFlow() {
   const m = G.match, r = m.result;
   const won = r.winner === m.p;
-  if (!G.tally && m.pt > 2.2) {
+  if (!G.tally && m.pt > (r.winner ? 4.2 : 2.2)) {
     G.totalTime += m.time;
     if (won) {
       const lines = [
@@ -7106,17 +8250,16 @@ function matchEndFlow() {
       if (r.how === 'PINFALL' || r.how === 'SUBMISSION') lines.push([r.how === 'PINFALL' ? 'PINFALL BONUS' : 'SUBMISSION BONUS', 3000]);
       if (G.round === 3) lines.push(['SWF REGIONAL TITLE', 20000]);
       if (G.round === 7) lines.push(['WORLD CHAMPIONSHIP', 100000]);
-      G.tally = { won, lines, i: 0, shown: 0, t: 0, done: false };
-      MUSIC.play('victory');
+      G.tally = { won, lines, i: 0, shown: 0, t: 0, age: 0, done: false }; // (his own theme keeps playing)
       if (G.round === 3) G.regional = true;
     } else {
-      G.tally = { won, lines: [], i: 0, shown: 0, t: 0, done: true };
+      G.tally = { won, lines: [], i: 0, shown: 0, t: 0, age: 0, done: true };
       MUSIC.play('lose');
     }
   }
   if (G.tally) {
     const tl = G.tally;
-    tl.t += 1 / 60;
+    tl.t += 1 / 60; tl.age += 1 / 60;
     if (!tl.done && tl.t > 0.5) {
       const line = tl.lines[tl.i];
       if (line) {
@@ -7428,17 +8571,19 @@ const DRAW = {
     drawHUD(ctx, m, G.t);
     drawBanners(ctx);
     if (m.phase === 'ENTRANCE') {
-      const e = m.entrance.t;
-      if (e < 2.4) {
+      const stage = m.pres ? m.pres.stage : 0;
+      if (stage === 0) { // the ring announcer's card
         panel(ctx, VW / 2 - 200, 90, 400, 52, 'rgba(0,0,20,0.85)');
         drawTextS(ctx, m.online ? 'ONLINE MATCH' : m.demo ? 'DEMO PLAY' : (G.round === 7 ? 'WORLD TITLE MATCH' : 'MATCH ' + (G.round + 1)), VW / 2, 98, m.online ? '#40ffff' : '#ffd040', 2, 'center');
         drawText(ctx, m.opt.venue, VW / 2, 120, '#40e0ff', 1, 'center');
       }
-      if (e > 2.2 && e < 4.4) {
+      if (stage === 3) { // both on their marks: the bell
         const a = chromeText(m.p.def.short, 2, '#ffffff', '#ffd040', '#a06010'), b = chromeText(m.c.def.short, 2, '#ffffff', '#ff6060', '#801010');
         ctx.drawImage(a, 20, 100); ctx.drawImage(b, VW - 20 - b.width, 100);
         drawTextO(ctx, 'VS', VW / 2, 104, '#ffffff', 2, 'center');
       }
+      drawChyron(ctx, m);
+      drawSkipPrompt(ctx, m);
     }
     if (m.demo) {
       const lg = chromeText('SLAM WARS', 3, '#ffffff', '#ffd040', '#b03010');
@@ -7579,10 +8724,12 @@ function drawLeaderboard(attract) {
 function drawTally() {
   const tl = G.tally, m = G.match, r = m.result;
   const won = tl.won;
-  const y0 = 150;
-  const hd = won ? chromeText('YOU WIN!', 5, '#ffffff', '#ffd040', '#b04010') : chromeText(r.how === 'DOUBLE COUNT-OUT' ? 'NO CONTEST' : 'YOU LOSE', 5, '#ffffff', '#ff4040', '#600010');
-  ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), 92);
-  drawTextO(ctx, (r.how || '') + '  -  ' + fmtTime(r.time), W / 2, 136, '#ffffff', 1, 'center');
+  const k = easeOut(clamp((tl.age || 0) / 0.4, 0, 1)); // slides in from below
+  const ph = won ? 24 + tl.lines.length * 16 + 20 : 0;
+  const y0 = Math.round(H - 34 - ph + (1 - k) * (ph + 120));
+  const hd = won ? chromeText('YOU WIN!', 4, '#ffffff', '#ffd040', '#b04010') : chromeText(r.how === 'DOUBLE COUNT-OUT' ? 'NO CONTEST' : 'YOU LOSE', 4, '#ffffff', '#ff4040', '#600010');
+  ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), (won ? y0 - 58 : H - 110) + Math.round((1 - k) * 160));
+  drawTextO(ctx, (r.winner ? r.winner.def.short + ' WINS BY ' : '') + (r.how || '') + '  -  ' + fmtTime(r.time), W / 2, (won ? y0 - 16 : H - 64) + Math.round((1 - k) * 160), '#ffffff', 1, 'center');
   if (!won) return;
   panel(ctx, 70, y0, W - 140, 24 + tl.lines.length * 16 + 20, 'rgba(4,4,20,0.9)', '#ffd040', '#fff0a0');
   tl.lines.forEach((l, i) => {
@@ -7596,8 +8743,8 @@ function drawTally() {
   drawText(ctx, 'SCORE', 84, yb, '#40e0ff');
   drawText(ctx, pad(G.score, 8), W - 84, yb, '#40e0ff', 1, 'right');
   if (G.round === 3 && tl.done) {
-    ctx.drawImage(ART.beltBigReg, W / 2 - 60, yb + 22);
-    drawTextO(ctx, 'NEW SWF REGIONAL CHAMPION!', W / 2, yb + 74, blink(4) ? '#ffd040' : '#ffffff', 1, 'center');
+    ctx.drawImage(ART.beltBigReg, W / 2 - 60, 100);
+    drawTextO(ctx, 'NEW SWF REGIONAL CHAMPION!', W / 2, 152, blink(4) ? '#ffd040' : '#ffffff', 1, 'center');
   }
 }
 function drawPause() {
@@ -7646,7 +8793,8 @@ function drawBezels() {
     ['HE RUNS AT YOU?', '#ffd040'], [' Z LARIAT  X DROPKICK', '#ffffff'], [' C BACK DROP / SLAM', '#ffffff'], ['', ''],
     ['HIGH-FLYERS:', '#ffd040'], [' RUN + C AT THE ROPES', '#ffffff'], [' = SPRINGBOARD!', '#ffffff'], ['', ''],
     ['PINNED? HIT A BUTTON', '#ffd040'], [' IN THE ZONE. TAP ON', '#ffffff'], [" THE REF'S SLAP FOR", '#ffffff'], [' A CLUTCH 2.9!', '#ffffff'], ['', ''],
-    ['ENTER START  P PAUSE', '#40e0ff'], ['M MUTE  T WIDE VIEW', '#40e0ff'],
+    ['ENTER START  P PAUSE', '#40e0ff'], ['M MUTE  T WIDE VIEW', '#40e0ff'], ['', ''],
+    ['GAMEPAD: STICK MOVE', '#40e0ff'], [' X PUNCH A KICK B GRAB', '#ffffff'], [' Y / SHOULDERS RUN', '#ffffff'],
   ];
   ctl.forEach((c, i) => { if (c[0]) drawText(L, c[0], 16, 100 + i * 13, c[1]); });
   // right: move list
@@ -7704,7 +8852,8 @@ const MENU_FRAMES = [['S', 'idle0'], ['S', 'idle1'], ['F', 'idle0'], ['F', 'idle
 // only go into their owner's sheet; an entrance-attire sheet only has the entrance poses
 function posesFor(id, gear) {
   const base = id.replace(/_alt$/, '');
-  const ok = gear ? (k) => GEAR_POSES.includes(k) : (k) => !SIG_POSES[k] || SIG_POSES[k].includes(base);
+  const own = (k) => !SIG_POSES[k] || SIG_POSES[k].includes(base);
+  const ok = gear === 2 ? (k) => GEAR2_POSES.includes(k) && own(k) : gear ? (k) => GEAR_POSES.includes(k) && own(k) : own;
   const sub = (o) => { const r = {}; for (const k in o) if (ok(k)) r[k] = o[k]; return r; };
   return [sub(POSES), FB_POSES.filter(ok), sub(POSES_F), sub(POSES_B)];
 }
@@ -7713,9 +8862,17 @@ function posesFor(id, gear) {
 function makeSheets(def, look) {
   look = { ...look, heel: def.align === 'heel' };
   SPRITES[def.id] = new SpriteSheet(def.id, look, ...posesFor(def.id));
+  delete SPRITES[def.id + '_gear2'];
   if (!def.gear) { delete SPRITES[def.id + '_gear']; return look; }
   const gl = { ...look, ...def.gear };
   SPRITES[def.id + '_gear'] = new SpriteSheet(def.id + '_gear', gl, ...posesFor(def.id, true));
+  // a hat (or shades) over a coat comes off first: a half-dressed sheet for the moment between
+  const g = def.gear;
+  if ((g.hat || g.shades) && (g.coat || g.vest || g.shirt)) {
+    const g2 = { ...look, ...g };
+    HEAD_GEAR.forEach((k) => { if (!(k in look)) delete g2[k]; else g2[k] = look[k]; });
+    SPRITES[def.id + '_gear2'] = new SpriteSheet(def.id + '_gear2', g2, ...posesFor(def.id, 2));
+  }
   return gl;
 }
 // the sheet the select screen shows (entrance attire when he has some)
@@ -7778,6 +8935,7 @@ function loop(now) {
   const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000));
   lastT = now;
   if (G.manual) { requestAnimationFrame(loop); return; }
+  INPUT.pollPads();
   acc += dt;
   let steps = 0;
   while (acc >= STEP && steps < 6) {
@@ -7921,14 +9079,19 @@ MUSIC.stop = netWrap(MUSIC.stop.bind(MUSIC), 'mx');
 shake = netWrap(shake, 'sk');
 zoomPulseW = netWrap(zoomPulseW, 'zp');
 // camera choreography is re-run by each client for its own camera
-const camForDiveL = camForDive, camSideOnL = camSideOn;
+const camForDiveL = camForDive, camSideOnL = camSideOn, camEvalL = camEval;
 camForDive = function (m, px, pz, o) {
   if (NETREC.on && !NETREC.local) NET.record('cd', [px, pz, o ? o.side : -1]);
   return camForDiveL(m, px, pz, o);
 };
-camSideOn = function (m, vx, vz) {
-  if (NETREC.on && !NETREC.local) NET.record('cs', [vx, vz]);
-  return camSideOnL(m, vx, vz);
+camSideOn = function (m, vx, vz, cut) {
+  if (NETREC.on && !NETREC.local) NET.record('cs', [vx, vz, cut ? 1 : 0]);
+  return camSideOnL(m, vx, vz, cut);
+};
+// event-driven swings (rope rebounds, whips): each client asks its own camera
+camEval = function (m, margin) {
+  if (NETREC.on && !NETREC.local) NET.record('ce', [margin]);
+  return camEvalL(m, margin);
 };
 
 // ---------------------------------------------------------------- helpers
@@ -8070,6 +9233,8 @@ const NET = {
         if (ms >= 0 && ms < 10000) this.pingMs = this.pingMs == null ? ms : lerp(this.pingMs, ms, 0.35);
       },
       rm: (d) => { this.rm.them = !!d.v; if (!d.v) this.drop('LEFT'); else this.maybeRematch(); },
+      // either player skipped the entrances: the host snaps to the bell and tells the guest at once
+      sk: (d) => { if (this.role === 'host' && d && d.ev === 'skipEntrance' && G.match && G.match.online && G.match.phase === 'ENTRANCE') this.skipNow(G.match); },
       bye: () => this.drop('LEFT'),
     };
   },
@@ -8236,9 +9401,28 @@ const NET = {
       if (!this.peerReady && G.st < 4) return;
       this.peerReady = true;
       if (m.phase === 'ENTRANCE') {
-        if ((INPUT.hit('start') || INPUT.hit('punch') || this.pend.z) && m.entrance.t > 0.4) m.skipEntrance();
+        if ((INPUT.anyAction() || INPUT.hit('run') || this.pend.z || this.pend.x || this.pend.c) && m.entrance.t > 0.4) { this.skipNow(m); }
         this.clearPend();
       }
+    } else if (m.phase === 'ENTRANCE' && !m.skipAsked && (INPUT.anyAction() || INPUT.hit('run'))) {
+      m.skipAsked = true;
+      this.send('sk', { ev: 'skipEntrance' });
+    }
+    this.simStep(dt, m);
+    G.state = m.phase;
+    if (m.phase === 'MATCH_END') {
+      if (!this.endT) {
+        const won = m.result && m.result.winner === localW(m);
+        localOnly(() => FX.banner(won ? 'YOU WIN!' : m.result && !m.result.winner ? 'NO CONTEST' : 'YOU LOSE...', { s: 3, y: 572, dur: 3.8, col: won ? '#ffd040' : '#a0b0ff', id: 'res', chrome: won }));
+      }
+      this.endT += dt;
+      // the winner gets ~2 s of his celebration before the menu slides in under it
+      if (this.endT > (m.result && m.result.winner ? 4.2 : 3)) { if (this.role === 'host') this.sendState(m); this.wake(false); setState('ONLINE_RESULT'); }
+    }
+  },
+  // one step of the shared match: the host simulates and sends, the guest plays back
+  simStep(dt, m) {
+    if (this.role === 'host') {
       m.update(dt);
       this.ht += dt;
       if (++this.stepN % NET_CONFIG.sendEvery === 0) this.sendState(m);
@@ -8246,15 +9430,12 @@ const NET = {
       try { this.guestStep(dt, m); } catch (e) { console.error(e); } // a bad packet must never stop the loop
     }
     FX.update(dt);
-    G.state = m.phase;
-    if (m.phase === 'MATCH_END') {
-      if (!this.endT) {
-        const won = m.result && m.result.winner === localW(m);
-        localOnly(() => { MUSIC.play(won ? 'victory' : 'lose'); FX.banner(won ? 'YOU WIN!' : m.result && !m.result.winner ? 'NO CONTEST' : 'YOU LOSE...', { s: 3, y: 300, dur: 3.5, col: won ? '#ffd040' : '#a0b0ff', id: 'res', chrome: won }); });
-      }
-      this.endT += dt;
-      if (this.endT > 5) { if (this.role === 'host') this.sendState(m); NETREC.on = false; this.wake(false); setState('ONLINE_RESULT'); }
-    }
+  },
+  // the host snaps both players to the opening bell together
+  skipNow(m) {
+    if (m.phase !== 'ENTRANCE') return;
+    m.skipEntrance();
+    this.sendState(m, true);
   },
   // ---- host side
   record(code, args) { this.evOut.push([r3(this.ht), code, args]); },
@@ -8281,10 +9462,13 @@ const NET = {
     this.clearPend();
     return i;
   },
-  sendState(m) {
+  sendState(m, skip) {
     const side = (w) => (w ? w.side : -1);
     const W = (w) => [r1(w.x), r1(w.z), r1(w.y), r1(w.ground), r3(w.hx), r3(w.hz), w.state, r3(w.st), w.pose, r1(w.hp), r1(w.mom), r3(w.flash || 0), r3(w.thunderT || 0),
-      w.weapon ? m.weapons.indexOf(w.weapon) : -1, [r3(w.sub.dx || 0), r3(w.sub.dz || 0), r3(w.sub.ndx || 0), r3(w.sub.ndz || 0), w.sub.back ? 1 : 0]];
+      w.weapon ? m.weapons.indexOf(w.weapon) : -1, [r3(w.sub.dx || 0), r3(w.sub.dz || 0), r3(w.sub.ndx || 0), r3(w.sub.ndz || 0), w.sub.back ? 1 : 0], +w.gearOn || 0];
+    const P = m.pres || {};
+    // the TV presentation: stage, spotlight / chyron side, house lights, fog, crowd, who's still backstage
+    const en = [P.stage | 0, P.focus, P.chy, r3(P.dim || 0), r3(P.dark || 0), r3(P.fog || 0), r3(P.hype || 0), P.hid ? P.hid[0] : 0, P.hid ? P.hid[1] : 0];
     const r = m.ref;
     const subSc = m.scripts.find((sc) => sc.subInfo && sc.subInfo.bar && sc.subInfo.started && !sc.subEsc && sc.t < sc.mv.sub[1]);
     const g = m.grapple;
@@ -8301,7 +9485,7 @@ const NET = {
       wp: m.weapons.map((q) => [r1(q.x), r1(q.z), r1(q.y), side(q.held), q.uses]),
       rf: m.ropeFlex.map((q) => [q.side, r1(q.pos), r1(q.amp), r3(q.t)]),
       pr: m.presses.map((q) => [q.side, r1(q.pos), r1(q.depth)]),
-      ev: this.evOut,
+      ev: this.evOut, en, sk: skip ? 1 : 0,
     });
     this.evOut = [];
   },
@@ -8309,12 +9493,13 @@ const NET = {
   onState(d) {
     if (this.role !== 'guest' || !G.match || !G.match.online || !d || !d.w) return;
     if (this.snaps.length && d.ht < this.snaps[this.snaps.length - 1].ht) return;
+    if (d.ev) d.ev.forEach((e) => this.evq.push(e));
+    if (d.sk) { this.snaps = [d]; this.pt = d.ht; return; } // the entrances were skipped: jump straight to the bell
     this.snaps.push(d);
     if (this.snaps.length > 40) this.snaps.splice(0, this.snaps.length - 40);
-    if (d.ev) d.ev.forEach((e) => this.evq.push(e));
   },
   sendInput() {
-    const i = playerInput();
+    const i = playerInput(G.match ? localW(G.match) : null);
     const pkt = { m: [i.mx, i.my], a: i.ang, r: i.run ? 1 : 0, t: i.runTap ? 1 : 0, d: i.dbl || 0, z: i.z ? 1 : 0, x: i.x ? 1 : 0, c: i.c ? 1 : 0, ca: camTarget() };
     const key = JSON.stringify(pkt), now = performance.now();
     pkt.vt = this.pt == null ? -1 : r3(this.pt); // the host-clock moment the guest is looking at
@@ -8331,6 +9516,7 @@ const NET = {
     const k = b.ht > a.ht ? clamp((this.pt - a.ht) / (b.ht - a.ht), 0, 1) : 1;
     this.apply(m, a, b, k);
     while (this.evq.length && this.evq[0][0] <= this.pt) this.fire(m, this.evq.shift());
+    if (m.pres) m.pres.chyT += dt;
     // this client's own camera, crowd and HP-bar drain
     camUpdate(dt);
     m.updateCamera(dt);
@@ -8343,7 +9529,8 @@ const NET = {
     const code = e[1], a = e[2] || [];
     try {
       if (code === 'cd') camForDiveL(m, a[0], a[1], a[2] === 0 ? m.p : a[2] === 1 ? m.c : null);
-      else if (code === 'cs') camSideOnL(m, a[0], a[1]);
+      else if (code === 'cs') camSideOnL(m, a[0], a[1], !!a[2]);
+      else if (code === 'ce') camEvalL(m, a[0]);
       else if (NET_MIRROR[code]) NET_MIRROR[code](...a);
     } catch (err) { console.error(err); }
   },
@@ -8357,7 +9544,7 @@ const NET = {
       if (hl > 0.05) { w.hx = hx / hl; w.hz = hz / hl; } else { w.hx = B[4]; w.hz = B[5]; }
       const c = toCam(w.hx, w.hz);
       if (Math.abs(c[0]) > 0.02) w._lastFace = c[0] > 0 ? 1 : -1;
-      w.state = A[6]; w.st = A[7]; w.pose = A[8]; w.hp = A[9]; w.mom = A[10]; w.flash = A[11]; w.thunderT = A[12];
+      w.state = A[6]; w.st = A[7]; w.pose = A[8]; w.hp = A[9]; w.mom = A[10]; w.flash = A[11]; w.thunderT = A[12]; w.gearOn = A[15] || 0;
       const s = A[14];
       w.sub = { dx: s[0], dz: s[1], ndx: s[2], ndz: s[3], back: !!s[4], pose: A[8] };
     });
@@ -8375,6 +9562,13 @@ const NET = {
     if (Math.abs(rc[0]) > 0.02) ref._lastFace = rc[0] > 0 ? 1 : -1;
     ref.pose = R[4]; ref.mode = R[5];
     m.phase = a.ph; m.time = a.tm; m.pt = a.pt; m.announce = a.an; m.excite = a.ex;
+    if (a.en && m.pres) {
+      const P = m.pres, E = a.en, Eb = b.en || E;
+      if (E[2] !== P.chy) P.chyT = 0; // a new chyron slides in (its clock then runs here)
+      P.stage = E[0]; P.focus = E[1]; P.chy = E[2];
+      P.dim = L(E[3], Eb[3]); P.dark = L(E[4], Eb[4]); P.fog = L(E[5], Eb[5]); P.hype = L(E[6], Eb[6]);
+      P.hid = [E[7], E[8]];
+    }
     m.co = { n: a.co[0], active: !!a.co[1], t: 0 };
     m.result = a.rs ? { winner: bySide(a.rs[0]), loser: a.rs[0] === 0 ? m.c : a.rs[0] === 1 ? m.p : null, how: a.rs[1], time: a.tm } : null;
     if (a.g) {
@@ -8400,13 +9594,13 @@ const NET = {
     this.maybeRematch();
   },
   maybeRematch() {
-    if (G.state === 'ONLINE_RESULT' && this.rm.me && this.rm.them) { G.match = null; LOCAL_SIDE = 0; camReset(); this.startSelect(); }
+    if (G.state === 'ONLINE_RESULT' && this.rm.me && this.rm.them) { NETREC.on = false; G.match = null; LOCAL_SIDE = 0; camReset(); this.startSelect(); }
   },
 
   // ------------------------------------------------------------ screens
   canvasTap(st, x, y) {
     if (st === 'ONLINE_LOBBY') { if (y > 520) INPUT.tap('pause'); else if (this.phase === 'error') INPUT.tap('start'); return true; }
-    if (st === 'ONLINE_RESULT') { if (y > 470 && y < 530) INPUT.tap(x < W / 2 ? 'punch' : 'kick'); return true; }
+    if (st === 'ONLINE_RESULT') { if (y > RESULT_BTN_Y - 4 && y < RESULT_BTN_Y + 52) INPUT.tap(x < W / 2 ? 'punch' : 'kick'); return true; }
     if (st === 'ONLINE_DROP') { INPUT.tap('start'); return true; }
     if (st === 'ONLINE_FRIEND') {
       const i = FRIEND_ITEMS.findIndex((t, k) => y >= 250 + k * 56 && y <= 294 + k * 56);
@@ -8443,13 +9637,15 @@ UPD.ONLINE_SELECT = (dt) => {
   if (INPUT.hit('start') || INPUT.hit('punch') || INPUT.hit('grab') || G.st > NET_SELECT_TIME) {
     const d = selResolve();
     G.selDone = 0.001;
-    BAKER.want(SPRITES[d.id], true); BAKER.want(SPRITES[d.id + '_gear']);
+    BAKER.want(SPRITES[d.id], true); BAKER.want(SPRITES[d.id + '_gear']); BAKER.want(SPRITES[d.id + '_gear2']);
     SND.play('confirm'); SND.cheer(0.6, 1.2); FX.doFlash(0.6);
     NET.sendSel();
     NET.maybeGo();
   }
 };
-UPD.ONLINE_RESULT = () => {
+UPD.ONLINE_RESULT = (dt) => {
+  // the match keeps running behind the menu: the winner is still celebrating
+  if (G.match && G.match.online && NET.role) NET.simStep(dt, G.match);
   if (NET.rm.me === null) {
     if (INPUT.hit('punch') || INPUT.hit('start')) NET.vote(true);
     else if (INPUT.hit('kick') || INPUT.hit('pause') || G.st > 30) NET.vote(false); // (nobody waits forever)
@@ -8509,28 +9705,31 @@ DRAW.ONLINE_SELECT = () => {
   drawText(ctx, 'LINK', 10, 22, '#a0b0ff', 1);
   if (G.selDone && !NET.rdone && blink(2)) drawTextS(ctx, 'WAITING FOR YOUR RIVAL...', W / 2, 272, '#ffd040', 1, 'center');
 };
+// the post-match menu slides up over the live ring, where the winner is still celebrating
+const RESULT_BTN_Y = 548;
 DRAW.ONLINE_RESULT = () => {
-  netBackdrop();
   const m = G.match;
-  if (!m || !m.result) return;
+  if (!m || !m.result) { netBackdrop(); return; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  DRAW.MATCHOF(m);
+  ctx.setTransform(1, 0, 0, 1, Math.round((VW - W) / 2), 0);
   const me = localW(m), won = m.result.winner === me, w = m.result.winner || me;
-  const hd = chromeText(won ? 'YOU WIN!' : m.result.winner ? 'YOU LOSE' : 'NO CONTEST', 4, '#ffffff', won ? '#ffd040' : '#a0b0ff', won ? '#b03010' : '#203080');
-  ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), 40);
-  drawTextS(ctx, w.def.short + ' WINS BY ' + m.result.how, W / 2, 112, '#ffffff', 1, 'center');
-  const pose = Math.floor(G.t * 2) % 2 ? 'victory0' : 'victory1';
-  bigSprite(w.id, pose, 240, 420, 1, PIX, 'F');
+  const k = easeOut(clamp(G.st / 0.4, 0, 1)), y0 = Math.round(H - 156 + (1 - k) * 180);
+  panel(ctx, 12, y0, W - 24, 146, 'rgba(6,6,26,0.94)', won ? '#ffd040' : '#6070c0', won ? '#fff0a0' : '#a0b0ff');
+  const hd = chromeText(won ? 'YOU WIN!' : m.result.winner ? 'YOU LOSE' : 'NO CONTEST', 2, '#ffffff', won ? '#ffd040' : '#a0b0ff', won ? '#b03010' : '#203080');
+  ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), y0 + 10);
+  drawTextS(ctx, (m.result.winner ? w.def.short + ' WINS BY ' : '') + m.result.how + '  -  ' + fmtTime(m.time), W / 2, y0 + 36, '#ffffff', 1, 'center');
   const P = (won ? PORTRAITS_HAPPY : PORTRAITS_SAD)[me.id];
-  if (P) { pxFrame(ctx, 20, 150, 68, 68, '#ffd040'); ctx.drawImage(P, 22, 152, 64, 64); drawText(ctx, 'YOU', 54, 224, '#ffd040', 1, 'center'); }
-  drawText(ctx, 'TIME ' + fmtTime(m.time), W - 20, 160, '#c0c8ff', 1, 'right');
-  const rv = NET.rm;
+  if (P) { pxFrame(ctx, 20, y0 + 8, 36, 36, '#ffd040'); ctx.drawImage(P, 22, y0 + 10, 32, 32); }
+  const rv = NET.rm, by = y0 + (RESULT_BTN_Y - (H - 156));
   [['REMATCH', 'Z', 0], ['QUIT', 'X', 1]].forEach(([t, key, i]) => {
     const x = i ? 250 : 30, on = rv.me === (i === 0);
-    panel(ctx, x, 470, 200, 48, on ? 'rgba(40,40,120,0.95)' : 'rgba(8,8,30,0.92)', i ? '#ff6060' : '#60ff80', '#ffffff');
-    drawTextS(ctx, t, x + 100, 482, i ? '#ff9090' : '#80ffa0', 2, 'center');
-    drawText(ctx, KEYTXT(key + ' / ' + (i ? 'ESC' : 'ENTER'), 'TAP'), x + 100, 504, '#c0c8ff', 1, 'center');
+    panel(ctx, x, by, 200, 48, on ? 'rgba(40,40,120,0.95)' : 'rgba(8,8,30,0.92)', i ? '#ff6060' : '#60ff80', '#ffffff');
+    drawTextS(ctx, t, x + 100, by + 12, i ? '#ff9090' : '#80ffa0', 2, 'center');
+    drawText(ctx, KEYTXT(key + ' / ' + (i ? 'ESC' : 'ENTER'), 'TAP'), x + 100, by + 34, '#c0c8ff', 1, 'center');
   });
   const msg = rv.me && !rv.them ? 'WAITING FOR YOUR RIVAL...' : rv.them && rv.me === null ? 'YOUR RIVAL WANTS A REMATCH!' : '';
-  if (msg && blink(2)) drawTextS(ctx, msg, W / 2, 540, '#ffd040', 1, 'center');
+  if (msg && blink(2)) drawTextS(ctx, msg, W / 2, y0 + 56, '#ffd040', 1, 'center');
 };
 DRAW.ONLINE_DROP = () => {
   const m = G.match;
