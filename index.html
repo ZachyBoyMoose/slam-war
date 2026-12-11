@@ -3129,6 +3129,10 @@ const GRAV = 720 * HK;
 const blankInput = () => ({ mx: 0, my: 0, run: false, runTap: false, dbl: 0, runVec: null, ang: null, z: false, x: false, c: false, any: false });
 // screen-space stick -> world direction, using the camera angle the input was latched to
 const inpWorld = (i, mx, my) => fromCamA(mx, my, i.ang == null ? CAM.ang : i.ang);
+// meter cursors remember their last half second, one entry per step
+function pushHist(o, v) { const h = o.hist || (o.hist = []); h.unshift(v); if (h.length > 30) h.pop(); }
+function histAt(o, lag) { const h = o.hist; if (!lag || !h || !h.length) return o.cur; return h[Math.min(h.length - 1, Math.round(lag * 60))]; }
+const BUFFER_STATES = new Set(['STRIKE', 'HURT', 'GETTING_UP']), BUFFER_WIN = 0.12;
 const STRIKES = {
   jab: { p0: 'punch0', p1: 'punch1', wind: 0.06, act: 0.08, rec: 0.13, reach: 35 * BODY, dmg: 3, mom: 3, kb: 30, stun: 0.3, sfx: 'punch', kind: 'light', id: 'punch' },
   jab2: { p0: 'punch0', p1: 'punch1', wind: 0.05, act: 0.08, rec: 0.13, reach: 35 * BODY, dmg: 3, mom: 3, kb: 30, stun: 0.3, sfx: 'punch', kind: 'light', id: 'punch' },
@@ -3238,6 +3242,7 @@ class Wrestler {
       FX.doFlash(0.9, '#fff8c0'); SND.play('thunder'); SND.cheer(1, 2.5); shake(8, 0.6);
       m.excite = 1;
     }
+    if (this.human && m.phase === 'MATCH_ACTIVE') this.bufferInput(dt, m);
     const fn = this['st_' + this.state];
     if (fn) fn.call(this, dt, m);
     if (this.mom >= 100 && Math.random() < dt * 16) FX.burst(this.x + rand(-16, 16), this.z, this.y + rand(0, 60) * HK, 'aura', 1, { col: Math.random() < 0.5 ? '#ffd040' : '#40ffff' });
@@ -3270,6 +3275,21 @@ class Wrestler {
     return r.along > 0 && r.along < 250 && Math.abs(r.lat) < RUN_LANE + 30;
   }
   // ---- common action dispatch for IDLE / WALK
+  // Input buffer: a strike / kick / grapple pressed while I'm still busy (strike
+  // recovery, a stagger, getting up) is remembered for a moment and fires on my first
+  // free frame, so a press a hair early is never lost. Online, the guest's presses get
+  // a little extra window for the trip over the network.
+  bufferInput(dt, m) {
+    const i = this.inp, b = this.ibuf || (this.ibuf = { k: null, t: 0 });
+    if (b.t > 0) b.t -= dt;
+    const k = i.c ? 'c' : i.z ? 'z' : i.x ? 'x' : null;
+    if (this.state === 'IDLE' || this.state === 'WALK') {
+      if (k) b.t = 0; // pressed on a free frame: used as it is
+      else if (b.t > 0 && b.k) { i[b.k] = true; i.any = true; b.t = 0; } // the remembered press fires now
+    } else if (BUFFER_STATES.has(this.state)) {
+      if (k) { b.k = k; b.t = BUFFER_WIN + (m.online && this.side !== LOCAL_SIDE ? clamp((NET.pingMs || 0) / 2000, 0, 0.1) : 0); }
+    } else b.t = 0; // grabbed, thrown, knocked down: forget it
+  }
   tryActions(m) {
     const i = this.inp, o = this.opp;
     const rel = this.relTo(o);
@@ -4235,6 +4255,7 @@ class Match {
     g.cur += g.dir * g.speed * dt;
     if (g.cur > 1) { g.cur = 2 - g.cur; g.dir = -1; }
     if (g.cur < 0) { g.cur = -g.cur; g.dir = 1; }
+    pushHist(g, g.cur);
     const inZone = Math.abs(g.cur - g.zoneC) <= g.zoneW / 2;
     if (Math.floor(g.t / 0.16) !== Math.floor((g.t - dt) / 0.16)) SND.play('tick', inZone ? 1 : 0);
     if (g.both) {
@@ -4243,12 +4264,13 @@ class Match {
       // the same frame: whoever was closer to the centre.
       const pressed = [g.a, g.b].filter((w) => w.inp.z || w.inp.x || w.inp.c);
       if (pressed.length) {
-        const off = (w) => Math.abs(g.cur - g.zoneC) - g.zws[w.side] / 2;
+        // online, a press is judged against the cursor the presser was looking at
+        const off = (w) => Math.abs(histAt(g, w.inp.lag) - g.zoneC) - g.zws[w.side] / 2;
         const h = pressed.sort((u, v) => off(u) - off(v))[0], i = h.inp, o = h.opp;
         const choice = i.c ? 'heavy' : i.x ? 'whip' : 'light';
         this.grapple = null;
         if (off(h) <= 0) {
-          const perfect = Math.abs(g.cur - g.zoneC) < g.zws[h.side] * 0.2;
+          const perfect = Math.abs(histAt(g, h.inp.lag) - g.zoneC) < g.zws[h.side] * 0.2;
           if (perfect) { FX.popup('PERFECT!', h.x, h.z, h.y + 86 * HK, '#ffff60', 1); SND.play('perfect'); h.addMom(4, 'perfect'); }
           this.resolveGrapple(h, o, choice, perfect);
         } else {
@@ -4567,11 +4589,12 @@ class Match {
     b.cur += b.dir * b.speed * dt;
     if (b.cur > 1) { b.cur = 2 - b.cur; b.dir = -1; }
     if (b.cur < 0) { b.cur = -b.cur; b.dir = 1; }
+    pushHist(b, b.cur);
     if (b.lock > 0) { b.lock -= dt; return false; }
     if (b.flash > 0) b.flash -= dt;
     if (inp.z || inp.x || inp.c) {
       const zw = b.bonus ? b.zw * 1.5 + 0.03 : b.zw; // timed right on the referee's slap
-      if (Math.abs(b.cur - b.zc) <= zw / 2) return true;
+      if (Math.abs(histAt(b, inp.lag) - b.zc) <= zw / 2) return true;
       b.miss++; b.lock = 0.22; b.flash = 0.22; b.zw = Math.max(0.05, b.zw * 0.85);
       SND.play('buzzer', 0.3);
     }
@@ -5859,6 +5882,7 @@ function drawMatchScene(ctx, m, t) {
   drawRings(ctx);
   front.forEach((d) => d.f(ctx));
   drawXray(ctx, m);
+  if (m) drawYouMarker(ctx, m);
   drawParticles(ctx);
   drawPopups(ctx);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -5889,6 +5913,34 @@ function momBar(ctx, x, y, w, h, v, flip, t) {
   pxRect(ctx, fx, y, fw, 1, tint(col, 0.5));
   for (let i = 10; i < w; i += 10) pxRect(ctx, x + i, y, 1, h, 'rgba(0,0,0,0.4)');
 }
+// connection: three signal bars and the round-trip time (online HUD, select screen)
+function drawSignal(ctx, right, y) {
+  const pg = NET.pingMs, stale = NET.linked && performance.now() - NET.lastRx > 1200;
+  const bars = stale || pg == null ? 0 : pg < 90 ? 3 : pg < 180 ? 2 : 1;
+  const col = stale ? '#ff4040' : bars === 3 ? '#60ff80' : bars === 2 ? '#ffd040' : '#ff8040';
+  const txt = stale ? 'LAG!' : pg == null ? '--MS' : Math.round(pg) + 'MS';
+  if (!stale || Math.floor(performance.now() / 250) % 2) drawText(ctx, txt, right - 22, y + 2, col, 1, 'right');
+  for (let i = 0; i < 3; i++) {
+    const h = 3 + i * 3, x = right - 16 + i * 6;
+    pxRect(ctx, x, y + 9 - h, 4, h, '#000010');
+    pxRect(ctx, x + 1, y + 10 - h, 2, h - 2, i < bars ? col : '#30304a');
+  }
+}
+// online: a little arrow and 1P / 2P over your own man at the bell and in close contact,
+// so nobody loses track of who is who (mirror matches above all)
+function drawYouMarker(ctx, m) {
+  if (!m.online || !isMatchState(G.state)) return;
+  const w = localW(m);
+  if (!w._pk || !(m.time < 3.5 || m.grapple || m.pin || m.scripts.length || m.p.def.id.replace('_alt', '') === m.c.def.id.replace('_alt', ''))) return;
+  // over his head, at a fixed on-screen size whatever the camera zoom
+  const T = ctx.getTransform(), wx = w._pk.x, wy = w._pk.box[1];
+  const x = Math.round(T.a * wx + T.c * wy + T.e), y = Math.round(T.b * wx + T.d * wy + T.f - 14 + Math.sin(G.t * 6) * 2);
+  const col = LOCAL_SIDE ? '#40e0ff' : '#ffd040';
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (let i = 0; i < 7; i++) { pxRect(ctx, x - 7 + i, y + i - 1, 15 - i * 2, 1, '#000010'); pxRect(ctx, x - 6 + i, y + i, 13 - i * 2, 1, col); }
+  drawTextO(ctx, LOCAL_SIDE ? '2P' : '1P', x, y - 18, col, 2, 'center');
+  ctx.restore();
+}
 function drawHUD(ctx, m, t) {
   pxRect(ctx, 0, 0, VW, 64, 'rgba(4,4,16,0.88)');
   pxRect(ctx, 0, 64, VW, 1, '#4a5cff');
@@ -5916,9 +5968,8 @@ function drawHUD(ctx, m, t) {
   drawText(ctx, label, VW / 2, 22, m.online ? '#40ffff' : G.round === 7 && !m.demo ? '#ffd040' : '#a0b0ff', 1, 'center');
   // score row (online: link quality instead)
   if (m.online) {
-    drawText(ctx, LOCAL_SIDE ? 'GUEST' : 'HOST', 4, 49, '#ffffff', 1);
-    const pg = NET.pingMs;
-    drawText(ctx, pg == null ? 'PING --' : 'PING ' + Math.round(pg) + 'MS', VW - 4, 49, pg == null || pg < 120 ? '#60ff80' : pg < 220 ? '#ffd040' : '#ff6060', 1, 'right');
+    drawText(ctx, (LOCAL_SIDE ? 'GUEST' : 'HOST') + (NET.kind === 'friend' ? '  SLAM-' + NET.code : ''), 4, 49, '#ffffff', 1);
+    drawSignal(ctx, VW - 4, 47);
   } else {
     drawText(ctx, '1P ' + pad(G.score, 8), 4, 49, '#ffffff', 1);
     drawText(ctx, 'HI ' + pad(Math.max(G.hiScore, G.score), 8), VW - 4, 49, '#ffd040', 1, 'right');
@@ -6136,8 +6187,12 @@ const UPD = {
       return;
     }
     if (G.attract === 'title') {
-      if (INPUT.hit('left') || INPUT.hit('right') || INPUT.hit('up') || INPUT.hit('down')) { G.menu = 1 - G.menu; G.at = 0; SND.play('select'); }
-      if (INPUT.hit('start') || INPUT.hit('punch')) { if (G.menu === 1) NET.quickMatch(); else insertCoin(); return; }
+      if (INPUT.hit('left') || INPUT.hit('up')) { G.menu = (G.menu + 2) % 3; G.at = 0; SND.play('select'); }
+      if (INPUT.hit('right') || INPUT.hit('down')) { G.menu = (G.menu + 1) % 3; G.at = 0; SND.play('select'); }
+      if (INPUT.hit('start') || INPUT.hit('punch')) {
+        if (G.menu === 1) NET.quickMatch(); else if (G.menu === 2) { setState('ONLINE_FRIEND'); SND.play('confirm'); } else insertCoin();
+        return;
+      }
     } else if (INPUT.hit('start')) { insertCoin(); return; }
     if (G.attract === 'title' && G.at > 16) { G.attract = 'scores'; G.at = 0; pickDemo(); }
     else if (G.attract === 'scores' && (G.at > 7 || INPUT.anyAction())) {
@@ -6232,7 +6287,7 @@ function canvasTap(gx, gy) {
   const st = G.state, x = gx - (fullView() ? 0 : (VW - W) / 2), y = gy;
   if (isMatchState(st)) { if (G.paused) INPUT.tap('pause'); return; }
   if (st === 'ATTRACT_TITLE') {
-    if (G.attract === 'title' && y >= TITLE_MENU_Y - 4 && y <= TITLE_MENU_Y + 26) G.menu = x < W / 2 ? 0 : 1;
+    if (G.attract === 'title' && y >= TITLE_MENU_Y - 4 && y <= TITLE_MENU_Y + 26) G.menu = x < 167 ? 0 : x < 309 ? 1 : 2;
     INPUT.tap('start'); return;
   }
   if (st === 'ONLINE_SELECT') { if (!G.selDone) selectTap(x, y); return; }
@@ -6380,9 +6435,9 @@ function statBar(x, y, label, v, col) {
 // ARCADE MODE / ONLINE QUICK MATCH (arrows + ENTER, or tap a button)
 const TITLE_MENU_Y = 424;
 function drawTitleMenu() {
-  const y = TITLE_MENU_Y, items = ['ARCADE MODE', 'ONLINE QUICK MATCH'];
+  const y = TITLE_MENU_Y, items = ['ARCADE MODE', 'QUICK MATCH', 'PLAY A FRIEND'];
   items.forEach((t, i) => {
-    const x = i ? 248 : 30, w = 202, on = G.menu === i;
+    const x = 26 + i * 142, w = 136, on = G.menu === i;
     panel(ctx, x, y, w, 22, on ? 'rgba(40,40,120,0.95)' : 'rgba(6,6,24,0.85)', on ? (blink(4) ? '#ffd040' : '#ffffff') : '#3a3a8a', on ? '#ffe890' : '#6070c0');
     drawTextS(ctx, (on ? '> ' : '') + t, x + w / 2, y + 8, on ? '#ffd040' : '#a0b0ff', 1, 'center');
   });
@@ -7103,10 +7158,7 @@ const NET = {
   wakeLock: null, wantWake: false,
 
   // ------------------------------------------------------------ connect
-  async quickMatch() {
-    this.reset();
-    setState('ONLINE_LOBBY');
-    SND.play('confirm');
+  async loadLib() {
     this.phase = 'loading'; this.status = 'LOADING NETCODE...'; this.t0 = performance.now();
     try {
       // ?net=local: same-browser test link. ?trystero=<url>: a self-hosted copy of the library.
@@ -7115,10 +7167,88 @@ const NET = {
       if (!this.lib || typeof this.lib.joinRoom !== 'function') throw new Error('no joinRoom');
     } catch (e) {
       this.fail("COULDN'T LOAD THE NETCODE", 'CHECK YOUR INTERNET CONNECTION');
-      return;
+      return false;
     }
-    if (G.state !== 'ONLINE_LOBBY') return; // cancelled while loading
-    this.joinLobby();
+    return G.state === 'ONLINE_LOBBY'; // (false: cancelled while loading)
+  },
+  async quickMatch() {
+    this.reset();
+    this.kind = 'quick';
+    setState('ONLINE_LOBBY');
+    SND.play('confirm');
+    if (await this.loadLib()) this.joinLobby();
+  },
+  // ------------------------------------------------------------ private rooms
+  // "SLAM-4920": the creator hosts room slam-4920 and waits; the friend types the
+  // code in and joins. A third person who tries the code is told the room is full.
+  newCode() { return String(Math.floor(Math.random() * 10000)).padStart(4, '0'); },
+  async privateMatch(mode, code) {
+    this.reset();
+    this.kind = 'friend';
+    this.code = code || this.newCode();
+    setState('ONLINE_LOBBY');
+    SND.play('confirm');
+    if (await this.loadLib()) this.openPrivate(mode, this.code);
+  },
+  openPrivate(mode, code) {
+    this.role = mode === 'create' ? 'host' : 'guest';
+    this.code = code; this.partner = null; this.linked = false; this.phase = 'ring'; this.ringAt = performance.now();
+    this.status = this.role === 'host' ? 'WAITING FOR YOUR FRIEND...' : 'LOOKING FOR THE ROOM...';
+    this.room = this.openRoom('slam-' + code, {
+      join: (id) => {
+        if (this.role !== 'host') return; // guests wait for the host's hello
+        if (!this.partner) { this.partner = id; this.room.send('hi', { v: NET_PROTO, r: 'host' }, id); }
+        else if (id !== this.partner) this.room.send('full', {}, id);
+      },
+      leave: (id) => { if (id !== this.partner) return; if (this.linked) this.drop('LEFT'); else this.partner = null; },
+      acts: {
+        ...this.matchActs(),
+        full: () => { if (!this.linked) this.fail('ROOM IS FULL', 'SLAM-' + this.code + ' ALREADY HAS TWO PLAYERS'); },
+      },
+    });
+  },
+  // two people happened to create the same code: the higher id moves to a new one
+  async recreate() {
+    const r = this.room; this.room = null;
+    if (r) await r.leave();
+    if (G.state === 'ONLINE_LOBBY') this.openPrivate('create', this.newCode());
+  },
+  // hello handshake (quick-match rings and private rooms)
+  onHello(d, from) {
+    if (!d || d.v !== NET_PROTO) { this.fail('VERSION MISMATCH', 'BOTH PLAYERS NEED THE SAME GAME FILE'); return; }
+    if (this.kind === 'friend') {
+      if (this.role === 'guest') {
+        if (d.r !== 'host' || (this.partner && from !== this.partner)) return;
+        this.partner = from;
+      } else if (d.r === 'host') { // another creator with the same code
+        if (this.partner === from) this.partner = null;
+        if (this.lib.selfId > from) this.recreate();
+        return;
+      } else if (from !== this.partner) return;
+    }
+    if (this.linked) return;
+    this.linked = true; this.phase = 'linked';
+    this.room.send('hi', { v: NET_PROTO, r: this.role }, this.partner);
+    this.startSelect();
+  },
+  // everything a linked pair says to each other
+  matchActs() {
+    return {
+      hi: (d, from) => this.onHello(d, from),
+      sel: (d) => { this.rsel = clamp(d.i | 0, 0, ROSTER.length - 1); this.rdone = netPick(d.d); if (this.rdone) BAKER.want(SPRITES[this.rdone], true); this.maybeGo(); },
+      go: (d) => { if (this.role === 'guest' && G.state === 'ONLINE_SELECT') { this.startOnline(d); this.send('rdy', {}); } },
+      rdy: () => { this.peerReady = true; },
+      in: (d) => this.onInput(d),
+      st: (d) => this.onState(d),
+      hb: () => {},
+      pg: (d) => { if (d && Number.isFinite(d.t)) this.send('po', { t: d.t }); },
+      po: (d) => {
+        const ms = d && Number.isFinite(d.t) ? performance.now() - d.t : NaN;
+        if (ms >= 0 && ms < 10000) this.pingMs = this.pingMs == null ? ms : lerp(this.pingMs, ms, 0.35);
+      },
+      rm: (d) => { this.rm.them = !!d.v; if (!d.v) this.drop('LEFT'); else this.maybeRematch(); },
+      bye: () => this.drop('LEFT'),
+    };
   },
   joinLobby() {
     this.phase = 'lobby'; this.status = 'SEARCHING FOR AN OPPONENT...';
@@ -7160,25 +7290,9 @@ const NET = {
     this.role = role; this.partner = partner; this.phase = 'ring'; this.linked = false;
     this.status = 'CONNECTING...'; this.ringAt = performance.now();
     this.room = this.openRoom(roomId, {
-      join: (id) => { if (id === this.partner) this.room.send('hi', { v: NET_PROTO }, id); },
+      join: (id) => { if (id === this.partner) this.room.send('hi', { v: NET_PROTO, r: this.role }, id); },
       leave: (id) => { if (id === this.partner) this.drop('LEFT'); },
-      acts: {
-        hi: (d) => {
-          if (d.v !== NET_PROTO) { this.fail('VERSION MISMATCH', 'BOTH PLAYERS NEED THE SAME GAME FILE'); return; }
-          if (this.linked) return;
-          this.linked = true; this.phase = 'linked';
-          this.room.send('hi', { v: NET_PROTO }, this.partner);
-          this.startSelect();
-        },
-        sel: (d) => { this.rsel = clamp(d.i | 0, 0, ROSTER.length - 1); this.rdone = netPick(d.d); if (this.rdone) BAKER.want(SPRITES[this.rdone], true); this.maybeGo(); },
-        go: (d) => { if (this.role === 'guest' && G.state === 'ONLINE_SELECT') { this.startOnline(d); this.send('rdy', {}); } },
-        rdy: () => { this.peerReady = true; },
-        in: (d) => this.onInput(d),
-        st: (d) => this.onState(d),
-        hb: () => {},
-        rm: (d) => { this.rm.them = !!d.v; if (!d.v) this.drop('LEFT'); else this.maybeRematch(); },
-        bye: () => this.drop('LEFT'),
-      },
+      acts: this.matchActs(),
     });
   },
   openRoom(id, h) {
@@ -7187,7 +7301,10 @@ const NET = {
     const acts = {};
     Object.keys(h.acts).forEach((name) => {
       acts[name] = room.makeAction(name);
-      acts[name][1]((data, from) => { if (from === this.partner) this.lastRx = performance.now(); try { h.acts[name](data, from); } catch (err) { console.error(err); } });
+      // ping traffic is answered by the browser even when the other game has frozen, so
+      // only messages sent from a running game loop count as proof of life
+      const alive = name !== 'pg' && name !== 'po';
+      acts[name][1]((data, from) => { if (alive && from === this.partner) this.lastRx = performance.now(); try { h.acts[name](data, from); } catch (err) { console.error(err); } });
     });
     room.onPeerJoin((pid) => h.join(pid));
     room.onPeerLeave((pid) => h.leave(pid));
@@ -7232,13 +7349,12 @@ const NET = {
     const now = performance.now();
     if (this.lobby && this.pending && now - this.pendingAt > 3000) this.pending = null; // unanswered offer: try again
     if (this.lobby && !this.busy && !this.pending && now - (this.lastPropose || 0) > 1000) { this.lastPropose = now; this.propose(); }
-    if (this.room && !this.linked && now - this.ringAt > 20000) { this.cleanup(); this.joinLobby(); return; } // the hop failed: back to searching
+    if (this.room && !this.linked && this.kind === 'quick' && now - this.ringAt > 20000) { this.cleanup(); this.joinLobby(); return; } // the hop failed: back to searching
+    if (this.room && !this.linked && this.kind === 'friend' && this.role === 'guest' && now - this.ringAt > 25000) { this.fail('NO ROOM WITH THAT CODE', 'CHECK SLAM-' + this.code + ' WITH YOUR FRIEND'); return; }
     if (!this.room || !this.linked) return;
     if (now - this.lastHb > 1000) { this.lastHb = now; this.send('hb', {}); }
-    if (now - this.lastPing > 2000 && this.room.raw.ping) {
-      this.lastPing = now;
-      try { const p = this.room.raw.ping(this.partner); if (p && p.then) p.then((ms) => { if (isFinite(ms)) this.pingMs = this.pingMs == null ? ms : lerp(this.pingMs, ms, 0.5); }).catch(() => {}); } catch (e) { /* no ping */ }
-    }
+    // round-trip timestamp ping once a second (the HUD's signal bars)
+    if (now - this.lastPing > 1000) { this.lastPing = now; this.send('pg', { t: now }); }
     if (now - this.lastRx > NET_CONFIG.timeout * 1000) this.drop('TIMEOUT');
   },
   // keep phones from dimming mid-match
@@ -7319,7 +7435,7 @@ const NET = {
   },
   // ---- host side
   record(code, args) { this.evOut.push([r3(this.ht), code, args]); },
-  clearPend() { this.pend = { z: false, x: false, c: false, runTap: false, dbl: 0 }; },
+  clearPend() { this.pend = { z: false, x: false, c: false, runTap: false, dbl: 0, lag: 0 }; },
   onInput(d) {
     if (this.role !== 'host' || !d) return;
     // everything from the wire is checked before it touches the simulation
@@ -7328,6 +7444,8 @@ const NET = {
     this.held = { mx: num(mv[0], -1, 1), my: num(mv[1], -1, 1), ang: num(d.a, -1e4, 1e4), run: !!d.r };
     if (d.z) this.pend.z = true; if (d.x) this.pend.x = true; if (d.c) this.pend.c = true;
     if (d.t) this.pend.runTap = true;
+    // how far behind the live match the guest's screen was when he pressed (meters judge against that)
+    if ((d.z || d.x || d.c) && Number.isFinite(+d.vt) && +d.vt >= 0) this.pend.lag = clamp(this.ht - +d.vt, 0, 0.4);
     if (Array.isArray(d.d) && d.d.length === 2) this.pend.dbl = [num(d.d[0], -1, 1), num(d.d[1], -1, 1)];
     if (Number.isFinite(+d.ca)) this.remoteAng = +d.ca;
   },
@@ -7336,7 +7454,7 @@ const NET = {
     const h = this.held, p = this.pend;
     const i = blankInput();
     i.mx = h.mx; i.my = h.my; i.ang = h.ang; i.run = h.run;
-    i.z = p.z; i.x = p.x; i.c = p.c; i.runTap = p.runTap; i.dbl = p.dbl; i.any = p.z || p.x || p.c;
+    i.z = p.z; i.x = p.x; i.c = p.c; i.runTap = p.runTap; i.dbl = p.dbl; i.any = p.z || p.x || p.c; i.lag = p.lag || 0;
     this.clearPend();
     return i;
   },
@@ -7376,6 +7494,7 @@ const NET = {
     const i = playerInput();
     const pkt = { m: [i.mx, i.my], a: i.ang, r: i.run ? 1 : 0, t: i.runTap ? 1 : 0, d: i.dbl || 0, z: i.z ? 1 : 0, x: i.x ? 1 : 0, c: i.c ? 1 : 0, ca: camTarget() };
     const key = JSON.stringify(pkt), now = performance.now();
+    pkt.vt = this.pt == null ? -1 : r3(this.pt); // the host-clock moment the guest is looking at
     if (key !== this.lastIn || pkt.z || pkt.x || pkt.c || pkt.t || pkt.d || now - this.lastInT > 100) { this.send('in', pkt); this.lastIn = key; this.lastInT = now; }
   },
   guestStep(dt, m) {
@@ -7466,6 +7585,17 @@ const NET = {
     if (st === 'ONLINE_LOBBY') { if (y > 520) INPUT.tap('pause'); else if (this.phase === 'error') INPUT.tap('start'); return true; }
     if (st === 'ONLINE_RESULT') { if (y > 470 && y < 530) INPUT.tap(x < W / 2 ? 'punch' : 'kick'); return true; }
     if (st === 'ONLINE_DROP') { INPUT.tap('start'); return true; }
+    if (st === 'ONLINE_FRIEND') {
+      const i = FRIEND_ITEMS.findIndex((t, k) => y >= 250 + k * 56 && y <= 294 + k * 56);
+      if (i >= 0) { G.fsel = i; INPUT.tap('start'); }
+      return true;
+    }
+    if (st === 'ONLINE_CODE') {
+      const k = KEYPAD.findIndex((t, n) => { const [kx, ky] = keyPos(n); return x >= kx && x <= kx + 70 && y >= ky && y <= ky + 44; });
+      if (k >= 0) { G.kp = k; padPress(k); }
+      else if (y > 540) INPUT.tap('pause');
+      return true;
+    }
     return false;
   },
   drawRivalCursor(i, cx, cy) {
@@ -7516,17 +7646,29 @@ function netBackdrop() {
 }
 DRAW.ONLINE_LOBBY = () => {
   netBackdrop();
-  const hd = chromeText('ONLINE QUICK MATCH', 2, '#ffffff', '#40e0ff', '#1030a0');
+  const hd = chromeText(NET.kind === 'friend' ? 'PLAY A FRIEND' : 'ONLINE QUICK MATCH', 2, '#ffffff', '#40e0ff', '#1030a0');
   ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), 40);
-  const err = NET.phase === 'error';
+  const err = NET.phase === 'error', code = NET.kind === 'friend' && !err;
   // two wrestlers circling, waiting for the bell
   const a = G.t * 1.4, k = ROSTER[Math.floor(G.t / 3) % ROSTER.length];
-  bigSprite(k.id, Math.floor(G.t * 4) % 4 < 2 ? 'walk0' : 'walk1', 240 + Math.cos(a) * 90, 330 + Math.sin(a) * 18, Math.sin(a) > 0 ? -1 : 1);
+  if (!code) bigSprite(k.id, Math.floor(G.t * 4) % 4 < 2 ? 'walk0' : 'walk1', 240 + Math.cos(a) * 90, 330 + Math.sin(a) * 18, Math.sin(a) > 0 ? -1 : 1);
+  else bigSprite(k.id, Math.floor(G.t * 4) % 4 < 2 ? 'walk0' : 'walk1', 240 + Math.cos(a) * 130, 250 + Math.sin(a) * 10, Math.sin(a) > 0 ? -1 : 1, 1.5);
   panel(ctx, 50, 380, W - 100, 104, 'rgba(8,8,30,0.95)', err ? '#ff4040' : '#40e0ff', err ? '#ff9090' : '#a0f0ff');
   if (err) {
     drawTextS(ctx, NET.err, W / 2, 398, '#ff6060', 1, 'center');
     drawText(ctx, NET.status, W / 2, 420, '#ffffff', 1, 'center');
     if (blink(2)) drawText(ctx, KEYTXT('PRESS ANY BUTTON', 'TAP TO CONTINUE'), W / 2, 456, '#ffd040', 1, 'center');
+  } else if (NET.kind === 'friend') {
+    const host = NET.role === 'host';
+    drawText(ctx, host ? 'YOUR ROOM CODE' : 'JOINING ROOM', W / 2, 288, '#c0c8ff', 1, 'center');
+    const cd = chromeText('SLAM-' + NET.code, 3, '#ffffff', '#ffd040', '#b03010');
+    ctx.drawImage(cd, Math.round(W / 2 - cd.width / 2), 300);
+    const dots = '.'.repeat(1 + (Math.floor(G.t * 3) % 3));
+    drawTextS(ctx, NET.status.replace(/\.+$/, '') + (NET.status.endsWith('...') ? dots : ''), W / 2, 398, '#ffd040', 1, 'center');
+    drawText(ctx, 'TIME ' + fmtTime(Math.floor((performance.now() - NET.t0) / 1000)), W / 2, 420, '#c0c8ff', 1, 'center');
+    drawText(ctx, host ? 'TELL YOUR FRIEND TO PICK PLAY A FRIEND' : 'YOUR FRIEND MUST HAVE CREATED THIS ROOM', W / 2, 438, '#80ffa0', 1, 'center');
+    drawText(ctx, host ? '> JOIN A ROOM AND ENTER THIS CODE' : 'AND BE WAITING IN IT', W / 2, 452, '#80ffa0', 1, 'center');
+    if (NET.lib && NET.lib.local) drawText(ctx, 'LOCAL TEST LINK (?NET=LOCAL)', W / 2, 468, '#ff9040', 1, 'center');
   } else {
     const dots = '.'.repeat(1 + (Math.floor(G.t * 3) % 3));
     drawTextS(ctx, NET.status.replace(/\.+$/, '') + (NET.status.endsWith('...') ? dots : ''), W / 2, 398, '#ffd040', 1, 'center');
@@ -7545,6 +7687,9 @@ DRAW.ONLINE_SELECT = () => {
   panel(ctx, 8, 6, 112, 26, 'rgba(8,8,30,0.92)', '#ff6060', '#ffa0a0');
   drawText(ctx, 'RIVAL', 64, 10, '#ff6060', 1, 'center');
   drawText(ctx, NET.rdone ? 'READY!' : 'PICKING' + '.'.repeat(1 + (Math.floor(G.t * 3) % 3)), 64, 21, NET.rdone ? '#60ff80' : '#ffffff', 1, 'center');
+  panel(ctx, 8, 34, 112, 16, 'rgba(8,8,30,0.92)', '#3a3a8a', '#6070c0');
+  drawSignal(ctx, 116, 37);
+  drawText(ctx, 'LINK', 14, 39, '#a0b0ff', 1);
   if (G.selDone && !NET.rdone && blink(2)) drawTextS(ctx, 'WAITING FOR YOUR RIVAL...', W / 2, 228, '#ffd040', 1, 'center');
 };
 DRAW.ONLINE_RESULT = () => {
@@ -7579,6 +7724,81 @@ DRAW.ONLINE_DROP = () => {
   ctx.drawImage(t, Math.round(W / 2 - t.width / 2), 268);
   if (G.netSub) drawTextS(ctx, G.netSub, W / 2, 304, '#ffd040', 1, 'center');
   if (blink(2)) drawText(ctx, KEYTXT('PRESS ANY BUTTON', 'TAP TO CONTINUE'), W / 2, 332, '#ffffff', 1, 'center');
+};
+
+// ---------------------------------------------------------------- play a friend
+const FRIEND_ITEMS = ['CREATE A ROOM', 'JOIN A ROOM', 'BACK'];
+const KEYPAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DEL', '0', 'OK'];
+const keyPos = (n) => [W / 2 - 112 + (n % 3) * 76, 250 + Math.floor(n / 3) * 52];
+function padPress(k) {
+  const t = KEYPAD[k];
+  if (t === 'DEL') { G.code = G.code.slice(0, -1); SND.play('select'); }
+  else if (t === 'OK') codeSubmit();
+  else if (G.code.length < 4) { G.code += t; SND.play('select'); if (G.code.length === 4) G.kp = 11; }
+}
+function codeSubmit() {
+  if (G.code.length === 4) NET.privateMatch('join', G.code);
+  else SND.play('buzzer', 0.3);
+}
+UPD.ONLINE_FRIEND = () => {
+  if (G.fsel == null) G.fsel = 0;
+  if (INPUT.hit('up') || INPUT.hit('left')) { G.fsel = (G.fsel + 2) % 3; SND.play('select'); }
+  if (INPUT.hit('down') || INPUT.hit('right')) { G.fsel = (G.fsel + 1) % 3; SND.play('select'); }
+  if (INPUT.hit('pause') || INPUT.hit('kick')) { setState('ATTRACT_TITLE'); return; }
+  if (INPUT.hit('start') || INPUT.hit('punch')) {
+    if (G.fsel === 0) NET.privateMatch('create');
+    else if (G.fsel === 1) { G.code = ''; G.kp = 0; setState('ONLINE_CODE'); SND.play('confirm'); }
+    else setState('ATTRACT_TITLE');
+  }
+};
+UPD.ONLINE_CODE = () => {
+  if (G.kp == null) G.kp = 0;
+  const col = G.kp % 3, row = Math.floor(G.kp / 3);
+  if (INPUT.hit('left')) { G.kp = row * 3 + ((col + 2) % 3); SND.play('select'); }
+  if (INPUT.hit('right')) { G.kp = row * 3 + ((col + 1) % 3); SND.play('select'); }
+  if (INPUT.hit('up')) { G.kp = ((row + 3) % 4) * 3 + col; SND.play('select'); }
+  if (INPUT.hit('down')) { G.kp = ((row + 1) % 4) * 3 + col; SND.play('select'); }
+  if (INPUT.hit('punch')) padPress(G.kp);
+  if (INPUT.hit('start')) { if (G.code.length === 4) codeSubmit(); else padPress(G.kp); }
+  if (INPUT.hit('kick')) { G.code = G.code.slice(0, -1); SND.play('select'); }
+  if (INPUT.hit('pause')) { G.fsel = 1; setState('ONLINE_FRIEND'); }
+};
+// typing the code straight from the keyboard
+addEventListener('keydown', (e) => {
+  if (G.state !== 'ONLINE_CODE') return;
+  if (/^[0-9]$/.test(e.key)) { if (G.code.length < 4) { G.code += e.key; SND.play('select'); if (G.code.length === 4) G.kp = 11; } e.preventDefault(); }
+  else if (e.key === 'Backspace') { G.code = G.code.slice(0, -1); SND.play('select'); e.preventDefault(); }
+});
+DRAW.ONLINE_FRIEND = () => {
+  netBackdrop();
+  const hd = chromeText('PLAY A FRIEND', 2, '#ffffff', '#40e0ff', '#1030a0');
+  ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), 40);
+  drawText(ctx, 'ONE OF YOU CREATES A ROOM AND GETS A CODE', W / 2, 150, '#c0c8ff', 1, 'center');
+  drawText(ctx, 'THE OTHER JOINS WITH THAT CODE', W / 2, 166, '#c0c8ff', 1, 'center');
+  drawText(ctx, 'WORKS DESKTOP <-> MOBILE', W / 2, 190, '#80ffa0', 1, 'center');
+  FRIEND_ITEMS.forEach((t, i) => {
+    const on = (G.fsel || 0) === i, y = 250 + i * 56;
+    panel(ctx, W / 2 - 120, y, 240, 44, on ? 'rgba(40,40,120,0.95)' : 'rgba(6,6,24,0.85)', on ? (blink(4) ? '#ffd040' : '#ffffff') : '#3a3a8a', on ? '#ffe890' : '#6070c0');
+    drawTextS(ctx, (on ? '> ' : '') + t, W / 2, y + 17, on ? '#ffd040' : '#a0b0ff', 1, 'center');
+  });
+  drawText(ctx, KEYTXT('ARROWS + ENTER   ESC BACK', 'TAP AN OPTION'), W / 2, 440, '#ffffff', 1, 'center');
+};
+DRAW.ONLINE_CODE = () => {
+  netBackdrop();
+  const hd = chromeText('JOIN A ROOM', 2, '#ffffff', '#40e0ff', '#1030a0');
+  ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), 40);
+  drawText(ctx, "ENTER YOUR FRIEND'S ROOM CODE", W / 2, 130, '#c0c8ff', 1, 'center');
+  const shown = 'SLAM-' + (G.code + '____').slice(0, 4);
+  const cd = chromeText(shown, 3, '#ffffff', '#ffd040', '#b03010');
+  ctx.drawImage(cd, Math.round(W / 2 - cd.width / 2), 160);
+  KEYPAD.forEach((t, n) => {
+    const [x, y] = keyPos(n), on = G.kp === n, ok = t === 'OK', dis = ok && G.code.length < 4;
+    panel(ctx, x, y, 70, 44, on ? 'rgba(40,40,120,0.95)' : 'rgba(6,6,24,0.9)', on ? (blink(4) ? '#ffd040' : '#ffffff') : ok ? '#60ff80' : '#3a3a8a', on ? '#ffe890' : '#6070c0');
+    drawTextS(ctx, t, x + 35, y + 16, dis ? '#505070' : ok ? '#80ffa0' : t === 'DEL' ? '#ff9090' : '#ffffff', t.length > 1 ? 1 : 2, 'center');
+  });
+  drawText(ctx, KEYTXT('TYPE THE DIGITS, ENTER TO JOIN', 'TAP THE DIGITS, THEN OK'), W / 2, 470, '#ffffff', 1, 'center');
+  panel(ctx, W / 2 - 90, 540, 180, 26, 'rgba(40,10,10,0.9)', '#ff6060', '#ffa0a0');
+  drawTextS(ctx, KEYTXT('ESC  BACK', 'TAP HERE: BACK'), W / 2, 549, '#ffffff', 1, 'center');
 };
 
 // =====================================================================
