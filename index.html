@@ -7756,7 +7756,7 @@ function drawHUD(ctx, m, t) {
   side(localW(m), true); side(remoteW(m), false);
   // clock & match number
   drawTextS(ctx, fmtTime(m.time), VW / 2, 4, '#ffffff', 2, 'center');
-  const label = m.online ? 'ONLINE' : m.demo ? 'DEMO' : G.round === 7 ? 'TITLE' : 'MATCH ' + (G.round + 1);
+  const label = m.online ? 'ONLINE' : m.demo ? 'DEMO' : G.mode === 'versus' ? 'VERSUS' : G.round === 7 ? 'TITLE' : 'MATCH ' + (G.round + 1);
   drawText(ctx, label, VW / 2, 22, m.online ? '#40ffff' : G.round === 7 && !m.demo ? '#ffd040' : '#a0b0ff', 1, 'center');
   // score row (online: link quality instead)
   if (m.online) {
@@ -8017,31 +8017,52 @@ function setState(s) {
   if (s === 'LEADERBOARD') { MUSIC.play('title'); }
 }
 function insertCoin() {
-  G.credits++;
+  G.credits++; G.mode = 'arcade';
   SND.play('coin');
   setState('CHAR_SELECT');
 }
+// The tour: eight matches, a different line-up every time, always climbing the same way.
+// Everyone but you is ranked by tier (ties shuffled) and cut into eight bands, weakest to
+// strongest; one challenger is drawn from each band, and the whole card is ordered by
+// strength, so the toughest man you meet holds the title. Your arch-rival muscles his way
+// onto the card about half the time. The CPU's skill still rises match by match as before.
+function makeLadder(p) {
+  const ranked = ROSTER.filter((r) => r.id !== p.id).map((r) => ({ r, k: r.tier + Math.random() * 0.9 })).sort((a, b) => a.k - b.k);
+  const bands = [2, 2, 2, 2, 2, 2, 2, 2];
+  const picks = [];
+  let i = 0;
+  bands.forEach((n) => { picks.push(pick(ranked.slice(i, i + n))); i += n; });
+  const rv = ranked.find((x) => x.r.id === p.rival);
+  if (rv && !picks.includes(rv) && chance(0.5)) { // the rival takes the place of whoever shares his band
+    const b = Math.min(7, Math.floor(ranked.indexOf(rv) / 2));
+    picks[b] = rv;
+  }
+  return picks.sort((a, b) => a.k - b.k).map((x) => x.r.id);
+}
 function beginTour() {
-  const p = G.pdef;
-  const rival = p.rival;
-  // the tour is eight matches: a rookie to open, six of the rest (easiest first), and
-  // the arch-rival for the title. The Mohawk Kid opens every tour he isn't on himself.
-  const first = p.id !== 'kid' && rival !== 'kid' ? 'kid' : ROSTER.filter((r) => r.id !== p.id && r.id !== rival).sort((a, b) => a.tier - b.tier)[0].id;
-  const pool = ROSTER.filter((r) => r.id !== p.id && r.id !== rival && r.id !== first);
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  const six = pool.slice(0, 6).sort((a, b) => a.tier - b.tier + (Math.random() - 0.5) * 0.9);
-  G.ladder = [first, ...six.map((r) => r.id), rival];
+  G.ladder = makeLadder(G.pdef);
   G.round = 0; G.score = 0; G.continues = 0; G.totalTime = 0; G.regional = false; G.champ = false;
   setState('MAP_INTERMISSION');
+}
+// VERSUS: one match, both wrestlers chosen, CPU skill chosen
+const VS_LEVELS = [['EASY', 0.5, '#60ff80'], ['NORMAL', 3.5, '#ffd040'], ['HARD', 6, '#ff9040'], ['LEGEND', 7, '#ff4040']];
+function startVersus() {
+  G.mode = 'versus'; G.vsStep = 0; G.vsC = null; G.vsLvl = G.vsLvl == null ? 1 : G.vsLvl;
+  G.score = 0; G.round = 0;
+  SND.play('confirm');
+  setState('CHAR_SELECT');
 }
 // everything the fight can show is baked before the bell (usually already done in the background)
 function readySheets(...ids) { ids.forEach((id) => { BAKER.flush(SPRITES[id]); BAKER.flush(SPRITES[id + '_gear']); BAKER.flush(SPRITES[id + '_gear2']); }); BAKER.flush(SPRITES.ref); }
 function startMatch() {
   FX.reset();
-  const opp = ALL_W[G.ladder[G.round]];
+  const vs = G.mode === 'versus';
+  let opp = vs ? G.vsC : ALL_W[G.ladder[G.round]];
+  if (vs && opp.id === G.pdef.id) opp = altDef(opp); // mirror match: the CPU in the alternate colours
   readySheets(G.pdef.id, opp.id);
-  const venue = G.round === 7 ? 'SWA SUPERSLAM - ' + opp.from : opp.venue;
-  G.match = new Match(G.pdef, opp, { idx: G.round, venue });
+  const venue = vs ? opp.venue : G.round === 7 ? 'SWA SUPERSLAM - ' + opp.from : opp.venue;
+  G.match = new Match(G.pdef, opp, { idx: vs ? VS_LEVELS[G.vsLvl][1] : G.round, venue });
+  G.vsMenu = 0;
   G.tally = null;
   G.state = 'ENTRANCE'; G.st = 0;
   MUSIC.stop();
@@ -8085,10 +8106,10 @@ const UPD = {
       return;
     }
     if (G.attract === 'title') {
-      if (INPUT.hit('left') || INPUT.hit('up')) { G.menu = (G.menu + 2) % 3; G.at = 0; SND.play('select'); }
-      if (INPUT.hit('right') || INPUT.hit('down')) { G.menu = (G.menu + 1) % 3; G.at = 0; SND.play('select'); }
+      if (INPUT.hit('left') || INPUT.hit('up')) { G.menu = (G.menu + 3) % 4; G.at = 0; SND.play('select'); }
+      if (INPUT.hit('right') || INPUT.hit('down')) { G.menu = (G.menu + 1) % 4; G.at = 0; SND.play('select'); }
       if (INPUT.hit('start') || INPUT.hit('punch')) {
-        if (G.menu === 1) NET.quickMatch(); else if (G.menu === 2) { setState('ONLINE_FRIEND'); SND.play('confirm'); } else insertCoin();
+        if (G.menu === 1) startVersus(); else if (G.menu === 2) NET.quickMatch(); else if (G.menu === 3) { setState('ONLINE_FRIEND'); SND.play('confirm'); } else insertCoin();
         return;
       }
     } else if (INPUT.hit('start')) { insertCoin(); return; }
@@ -8098,15 +8119,28 @@ const UPD = {
     }
   },
   CHAR_SELECT(dt) {
-    if (G.selDone) {
-      G.selDone += dt;
-      if (G.selDone > 1.3) beginTour();
+    const vs = G.mode === 'versus';
+    if (vs && G.vsStep === 2) { // CPU level, then the bell
+      if (INPUT.hit('left') || INPUT.hit('up')) { G.vsLvl = (G.vsLvl + VS_LEVELS.length - 1) % VS_LEVELS.length; SND.play('select'); }
+      if (INPUT.hit('right') || INPUT.hit('down')) { G.vsLvl = (G.vsLvl + 1) % VS_LEVELS.length; SND.play('select'); }
+      if (INPUT.hit('kick') && G.st > 0.2) { G.vsStep = 1; G.selDone = 0; G.st = 0; SND.play('select'); return; }
+      if ((INPUT.hit('start') || INPUT.hit('punch') || INPUT.hit('grab')) && G.st > 0.25) { SND.play('confirm'); SND.cheer(0.8, 1.4); startMatch(); }
       return;
     }
+    if (G.selDone) {
+      G.selDone += dt;
+      if (G.selDone > (vs ? 0.9 : 1.3)) {
+        if (!vs) beginTour();
+        else { G.vsStep++; G.selDone = 0; G.st = 0; G.selRand = false; }
+      }
+      return;
+    }
+    if (vs && G.vsStep === 1 && INPUT.hit('kick')) { G.vsStep = 0; G.st = 0; G.sel = Math.max(0, ROSTER.indexOf(G.pdef)); SND.play('select'); return; } // back
     if (selMove()) { SND.play('select'); G.lastBezel = 0; }
     if (INPUT.hit('start') || INPUT.hit('punch') || INPUT.hit('grab') || G.st > SEL_TIME) {
-      G.pdef = selResolve();
-      BAKER.want(SPRITES[G.pdef.id], true); BAKER.want(SPRITES[G.pdef.id + '_gear']); BAKER.want(SPRITES[G.pdef.id + '_gear2']);
+      const d = selResolve();
+      if (vs && G.vsStep === 1) G.vsC = d; else G.pdef = d;
+      BAKER.want(SPRITES[d.id], true); BAKER.want(SPRITES[d.id + '_gear']); BAKER.want(SPRITES[d.id + '_gear2']); BAKER.want(SPRITES.ref);
       G.selDone = 0.001;
       SND.play('confirm'); SND.cheer(0.6, 1.2);
       FX.doFlash(0.6);
@@ -8179,13 +8213,22 @@ const UPD = {
 // most screens can be driven without hunting for a button. Matches ignore it.
 function canvasTap(gx, gy) {
   const st = G.state, x = gx - (fullView() ? 0 : (VW - W) / 2), y = gy;
-  if (isMatchState(st)) { if (G.paused) INPUT.tap('pause'); else if (G.match && G.match.phase === 'ENTRANCE') INPUT.tap('start'); return; }
+  if (isMatchState(st)) {
+    if (G.paused) INPUT.tap('pause');
+    else if (G.match && G.match.phase === 'ENTRANCE') INPUT.tap('start');
+    else if (G.tally && G.tally.vs && y > VS_RESULT_Y - 6 && y < VS_RESULT_Y + 30) { const i = clamp(Math.floor((x - 18) / 148), 0, 2); if (G.vsMenu === i) INPUT.tap('start'); else { G.vsMenu = i; SND.play('select'); } }
+    return;
+  }
   if (st === 'ATTRACT_TITLE') {
-    if (G.attract === 'title' && y >= TITLE_MENU_Y - 4 && y <= TITLE_MENU_Y + 26) G.menu = x < 167 ? 0 : x < 309 ? 1 : 2;
+    if (G.attract === 'title' && y >= TITLE_MENU_Y - 4 && y <= TITLE_MENU_Y + 26) G.menu = clamp(Math.floor((x - 10) / 115), 0, 3);
     INPUT.tap('start'); return;
   }
   if (st === 'ONLINE_SELECT') { if (!G.selDone) selectTap(x, y); return; }
   if (NET.canvasTap(st, x, y)) return;
+  if (st === 'CHAR_SELECT' && G.mode === 'versus' && G.vsStep === 2) {
+    if (y > 250 && y < 330) INPUT.tap(x < W / 2 ? 'left' : 'right'); else if (y >= 330 && y < 420) INPUT.tap('start'); else if (y < 240 || y > 430) INPUT.tap('kick');
+    return;
+  }
   if (st === 'CHAR_SELECT') { if (!G.selDone) selectTap(x, y); return; }
   if (st === 'NAME_ENTRY') {
     for (let i = 0; i < 3; i++) {
@@ -8238,6 +8281,22 @@ function finishName() {
 function matchEndFlow() {
   const m = G.match, r = m.result;
   const won = r.winner === m.p;
+  if (G.mode === 'versus') { // no score, no tour: rematch / new wrestlers / title
+    if (!G.tally && m.pt > (r.winner ? 4.2 : 2.2)) { G.tally = { vs: true, won, age: 0, t: 0 }; if (!won) MUSIC.play('lose'); }
+    if (G.tally) {
+      const tl = G.tally; tl.age += 1 / 60;
+      if (tl.age < 0.5) return;
+      if (INPUT.hit('left') || INPUT.hit('up')) { G.vsMenu = (G.vsMenu + 2) % 3; SND.play('select'); }
+      if (INPUT.hit('right') || INPUT.hit('down')) { G.vsMenu = (G.vsMenu + 1) % 3; SND.play('select'); }
+      if (INPUT.hit('start') || INPUT.hit('punch') || INPUT.hit('grab')) {
+        SND.play('confirm');
+        if (G.vsMenu === 0) startMatch();
+        else if (G.vsMenu === 1) { G.match = null; G.tally = null; G.vsStep = 0; setState('CHAR_SELECT'); G.sel = Math.max(0, ROSTER.indexOf(G.pdef)); }
+        else setState('ATTRACT_TITLE');
+      }
+    }
+    return;
+  }
   if (!G.tally && m.pt > (r.winner ? 4.2 : 2.2)) {
     G.totalTime += m.time;
     if (won) {
@@ -8350,11 +8409,11 @@ function statBar(x, y, label, v, col) {
 // ARCADE MODE / ONLINE QUICK MATCH (arrows + ENTER, or tap a button)
 const TITLE_MENU_Y = 424;
 function drawTitleMenu() {
-  const y = TITLE_MENU_Y, items = ['ARCADE MODE', 'QUICK MATCH', 'PLAY A FRIEND'];
+  const y = TITLE_MENU_Y, items = ['ARCADE', 'VERSUS', 'QUICK MATCH', 'PLAY A FRIEND'];
   items.forEach((t, i) => {
-    const x = 26 + i * 142, w = 136, on = G.menu === i;
+    const x = 12 + i * 115, w = 110, on = G.menu === i;
     panel(ctx, x, y, w, 22, on ? 'rgba(40,40,120,0.95)' : 'rgba(6,6,24,0.85)', on ? (blink(4) ? '#ffd040' : '#ffffff') : '#3a3a8a', on ? '#ffe890' : '#6070c0');
-    drawTextS(ctx, (on ? '> ' : '') + t, x + w / 2, y + 8, on ? '#ffd040' : '#a0b0ff', 1, 'center');
+    drawTextS(ctx, t, x + w / 2, y + 8, on ? '#ffd040' : '#a0b0ff', 1, 'center');
   });
   if (blink(2)) drawText(ctx, KEYTXT('ARROWS + ENTER TO CHOOSE', 'TAP A MODE TO START'), W / 2, y + 26, '#ffffff', 1, 'center');
 }
@@ -8416,13 +8475,15 @@ const DRAW = {
     drawText(ctx, '(C)1989 SWA ENTERTAINMENT', 8, H - 12, '#8090c0');
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   },
-  CHAR_SELECT() {
+  CHAR_SELECT() { DRAW.CHAR_SELECT0(); if (G.state === 'CHAR_SELECT' && G.mode === 'versus' && G.vsStep === 2) drawVsLevel(); },
+  CHAR_SELECT0() {
     // animated grid background
     pxRect(ctx, 0, 0, W, H, '#06061a');
     const o = Math.floor(G.t * 20) % 24;
     for (let x = -24 + o; x < W; x += 24) pxRect(ctx, x, 0, 1, H, '#10104a');
     for (let y = -24 + o; y < H; y += 24) pxRect(ctx, 0, y, W, 1, '#10104a');
-    const hd = chromeText('SELECT YOUR WRESTLER', 2, '#ffffff', '#ffd040', '#c04010');
+    const vsMode = G.state === 'CHAR_SELECT' && G.mode === 'versus', pickCpu = vsMode && G.vsStep >= 1;
+    const hd = pickCpu ? chromeText('SELECT YOUR OPPONENT', 2, '#ffffff', '#ff8060', '#801010') : chromeText('SELECT YOUR WRESTLER', 2, '#ffffff', '#ffd040', '#c04010');
     ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), 10);
     const online = G.state === 'ONLINE_SELECT';
     drawTextS(ctx, String(Math.max(0, Math.ceil((online ? NET_SELECT_TIME : SEL_TIME) - G.st))), W - 10, 14, '#ff6060', 2, 'right');
@@ -8441,7 +8502,8 @@ const DRAW = {
         ctx.drawImage(q, Math.round(cx + 34 - q.width / 2), cy + 18);
         drawTextS(ctx, 'RANDOM', cx + 34, cy + 71, sel ? '#ffd040' : '#ff90ff', 1, 'center');
       }
-      if (sel) drawTextO(ctx, online && NET.role === 'guest' ? '2P' : '1P', cx + 4, cy + 4, '#ffd040');
+      if (pickCpu && r && r === G.pdef) { pxFrame(ctx, cx + 1, cy + 1, 66, 66, '#60ff80'); drawTextO(ctx, '1P', cx + 50, cy + 4, '#60ff80'); }
+      if (sel) drawTextO(ctx, pickCpu ? 'CPU' : online && NET.role === 'guest' ? '2P' : '1P', cx + 4, cy + 4, pickCpu ? '#ff8060' : '#ffd040');
       if (online) NET.drawRivalCursor(i, cx, cy);
     }
     const r = selDef();
@@ -8485,8 +8547,8 @@ const DRAW = {
     wrap('"' + r.taunts[Math.floor(G.t / 4) % r.taunts.length] + '"', 44).slice(0, 2).forEach((l, i) => drawText(ctx, l, x + 4, 529 + i * 10, '#101010'));
     drawText(ctx, 'FINISHER AT 100% MOMENTUM:', 337, 560, '#a0b0ff', 1, 'center');
     drawText(ctx, FIN_HOW[r.finType], 337, 572, '#ffffff', 1, 'center');
-    drawText(ctx, ALL_W[r.rival].short + ' AWAITS IN THE TITLE MATCH', 337, 588, '#ff9040', 1, 'center');
-    if (!G.selDone && blink(2)) drawTextO(ctx, KEYTXT('ENTER / Z TO SELECT', 'TAP HIM AGAIN - OR START'), 337, 608, '#ffffff', 1, 'center');
+    drawText(ctx, pickCpu ? G.pdef.short + ' VS ' + r.short + ' - ONE FALL' : vsMode ? 'VERSUS: ONE MATCH, YOU PICK BOTH MEN' : online ? 'ONLINE: ONE FALL, WINNER TAKES ALL' : '8 MATCHES TO THE BELT - NEW CHALLENGERS EVERY TOUR', 337, 588, '#ff9040', 1, 'center');
+    if (!G.selDone && blink(2)) drawTextO(ctx, KEYTXT(pickCpu ? 'ENTER/Z: PICK  X: BACK' : 'ENTER / Z TO SELECT', 'TAP HIM AGAIN - OR START'), 337, 608, '#ffffff', 1, 'center');
     if (G.selDone) drawTextO(ctx, (G.selRand ? 'THE DICE SAY... ' : '') + r.short + '!', 337, 608, '#ffd040', 1, 'center');
   },
   MAP_INTERMISSION() {
@@ -8565,7 +8627,7 @@ const DRAW = {
     if (blink(2)) drawTextO(ctx, KEYTXT('PRESS ENTER TO WRESTLE!', 'TAP START TO WRESTLE!'), W / 2, 612, '#ffffff', 1, 'center');
     ctx.restore();
   },
-  MATCH() { DRAW.MATCHOF(G.match); if (G.tally) { ctx.setTransform(1, 0, 0, 1, Math.round((VW - W) / 2), 0); drawTally(); ctx.setTransform(1, 0, 0, 1, 0, 0); } },
+  MATCH() { DRAW.MATCHOF(G.match); if (G.tally) { ctx.setTransform(1, 0, 0, 1, Math.round((VW - W) / 2), 0); if (G.tally.vs) drawVsResult(); else drawTally(); ctx.setTransform(1, 0, 0, 1, 0, 0); } },
   MATCHOF(m) {
     drawMatchScene(ctx, m, G.t);
     drawHUD(ctx, m, G.t);
@@ -8574,7 +8636,7 @@ const DRAW = {
       const stage = m.pres ? m.pres.stage : 0;
       if (stage === 0) { // the ring announcer's card
         panel(ctx, VW / 2 - 200, 90, 400, 52, 'rgba(0,0,20,0.85)');
-        drawTextS(ctx, m.online ? 'ONLINE MATCH' : m.demo ? 'DEMO PLAY' : (G.round === 7 ? 'WORLD TITLE MATCH' : 'MATCH ' + (G.round + 1)), VW / 2, 98, m.online ? '#40ffff' : '#ffd040', 2, 'center');
+        drawTextS(ctx, m.online ? 'ONLINE MATCH' : m.demo ? 'DEMO PLAY' : (G.mode === 'versus' ? 'VERSUS MATCH' : G.round === 7 ? 'WORLD TITLE MATCH' : 'MATCH ' + (G.round + 1)), VW / 2, 98, m.online ? '#40ffff' : '#ffd040', 2, 'center');
         drawText(ctx, m.opt.venue, VW / 2, 120, '#40e0ff', 1, 'center');
       }
       if (stage === 3) { // both on their marks: the bell
@@ -8747,6 +8809,39 @@ function drawTally() {
     ctx.drawImage(ART.beltBigReg, W / 2 - 60, 100);
     drawTextO(ctx, 'NEW SWF REGIONAL CHAMPION!', W / 2, 152, blink(4) ? '#ffd040' : '#ffffff', 1, 'center');
   }
+}
+// versus, last step: the CPU's skill, over the select screen
+function drawVsLevel() {
+  ctx.fillStyle = 'rgba(0,0,12,0.75)'; ctx.fillRect(0, 0, W, H);
+  panel(ctx, 30, 200, W - 60, 240, 'rgba(8,8,30,0.97)', '#ffd040', '#fff0a0');
+  const hd = chromeText('VERSUS', 3, '#ffffff', '#ffd040', '#b03010');
+  ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), 212);
+  const a = G.pdef, b = G.vsC;
+  [[a, 70, '1P', '#60ff80'], [b, W - 134, 'CPU', '#ff8060']].forEach(([d, x, tag, col]) => {
+    pxFrame(ctx, x - 2, 252, 68, 68, col); ctx.drawImage(PORTRAITS[d.id], x, 254, 64, 64);
+    drawTextS(ctx, tag + ' ' + d.short, x + 32, 324, col, 1, 'center');
+  });
+  const vsT = chromeText('VS', 3, '#ffffff', '#ff6040', '#801010');
+  ctx.drawImage(vsT, Math.round(W / 2 - vsT.width / 2), 272);
+  const [name, , col] = VS_LEVELS[G.vsLvl];
+  drawTextS(ctx, 'CPU LEVEL', W / 2, 346, '#a0b0ff', 1, 'center');
+  drawTextS(ctx, (blink(3) ? '<  ' : '   ') + name + (blink(3) ? '  >' : '   '), W / 2, 362, col, 2, 'center');
+  VS_LEVELS.forEach((l, i) => pxRect(ctx, W / 2 - 46 + i * 24, 386, 20, 6, i <= G.vsLvl ? l[2] : '#1a1a3a'));
+  if (blink(2)) drawTextO(ctx, KEYTXT('LEFT/RIGHT: LEVEL  ENTER: FIGHT!  X: BACK', 'TAP < > FOR LEVEL, MIDDLE TO FIGHT'), W / 2, 412, '#ffffff', 1, 'center');
+}
+const VS_RESULT_Y = 548;
+function drawVsResult() {
+  const tl = G.tally, m = G.match, r = m.result, won = tl.won;
+  const k = easeOut(clamp(tl.age / 0.4, 0, 1)), off = Math.round((1 - k) * 160);
+  const hd = won ? chromeText('YOU WIN!', 4, '#ffffff', '#ffd040', '#b04010') : chromeText(r.how === 'DOUBLE COUNT-OUT' ? 'NO CONTEST' : 'YOU LOSE', 4, '#ffffff', '#ff4040', '#600010');
+  ctx.drawImage(hd, Math.round(W / 2 - hd.width / 2), VS_RESULT_Y - 92 + off);
+  drawTextO(ctx, (r.winner ? r.winner.def.short + ' WINS BY ' : '') + (r.how || '') + '  -  ' + fmtTime(r.time), W / 2, VS_RESULT_Y - 46 + off, '#ffffff', 1, 'center');
+  drawTextO(ctx, 'VERSUS  -  CPU ' + VS_LEVELS[G.vsLvl][0], W / 2, VS_RESULT_Y - 30 + off, VS_LEVELS[G.vsLvl][2], 1, 'center');
+  ['REMATCH', 'NEW WRESTLERS', 'TITLE'].forEach((t, i) => {
+    const x = 24 + i * 148, w = 136, on = G.vsMenu === i;
+    panel(ctx, x, VS_RESULT_Y + off, w, 24, on ? 'rgba(40,40,120,0.95)' : 'rgba(6,6,24,0.9)', on ? (blink(4) ? '#ffd040' : '#ffffff') : '#3a3a8a', on ? '#ffe890' : '#6070c0');
+    drawTextS(ctx, t, x + w / 2, VS_RESULT_Y + 9 + off, on ? '#ffd040' : '#a0b0ff', 1, 'center');
+  });
 }
 function drawPause() {
   ctx.fillStyle = 'rgba(0,0,10,0.72)'; ctx.fillRect(0, 0, W, H);
