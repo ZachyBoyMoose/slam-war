@@ -271,6 +271,13 @@ const SND = {
     if (this._pendingSong) { const s = this._pendingSong; this._pendingSong = null; MUSIC.play(s); }
   },
   get t() { return this.ctx ? this.ctx.currentTime : 0; },
+  crowdMix: (() => { try { return clamp(+localStorage.getItem('sw89crowd') || 0, 0, 2); } catch (e) { return 0; } })(),
+  cycleCrowd() {
+    this.crowdMix = (this.crowdMix + 1) % CROWD_MIX.length;
+    try { localStorage.setItem('sw89crowd', this.crowdMix); } catch (e) {}
+    if (this.crowdMixG) this.crowdMixG.gain.setTargetAtTime(CROWD_MIX[this.crowdMix][1], this.ctx.currentTime, 0.08);
+    return CROWD_MIX[this.crowdMix][0];
+  },
   toggleMute() {
     this.muted = !this.muted;
     if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.85, this.ctx.currentTime, 0.03);
@@ -350,15 +357,21 @@ const SND = {
   // ---- crowd
   initCrowd() {
     const c = this.ctx;
-    const bus = c.createGain(); bus.gain.value = CROWD_VOL; bus.connect(this.master);
+    const bus = c.createGain(); bus.gain.value = CROWD_VOL;
+    // the whole crowd through a gentle low-pass: an arena rumble, not a hiss in your ear
+    const soft = c.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 2600; soft.Q.value = 0.5;
+    // the player's own crowd setting (NORMAL / LOW / OFF), kept between visits
+    this.crowdMixG = c.createGain(); this.crowdMixG.gain.value = CROWD_MIX[this.crowdMix][1];
+    bus.connect(soft); soft.connect(this.crowdMixG); this.crowdMixG.connect(this.master);
     const mk = (type, f, Q) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = Q; return b; };
     // cheer / roar
     const s1 = c.createBufferSource(); s1.buffer = this.noise; s1.loop = true;
     const cheerG = c.createGain(); cheerG.gain.value = 0.0;
     const b1 = mk('bandpass', 1000, 0.55), b2 = mk('bandpass', 2400, 0.9), b3 = mk('lowpass', 420, 0.7);
     s1.connect(b1); s1.connect(b2); s1.connect(b3);
-    const g3 = c.createGain(); g3.gain.value = 0.7; b3.connect(g3);
-    b1.connect(cheerG); b2.connect(cheerG); g3.connect(cheerG);
+    const g3 = c.createGain(); g3.gain.value = 0.85; b3.connect(g3);
+    const g2 = c.createGain(); g2.gain.value = 0.35; b2.connect(g2); // (the upper band was the harsh part)
+    b1.connect(cheerG); g2.connect(cheerG); g3.connect(cheerG);
     // amplitude wobble so it sounds like many voices
     const lfo = c.createOscillator(); lfo.frequency.value = 0.23;
     const lfoG = c.createGain(); lfoG.gain.value = 0.1;
@@ -394,25 +407,25 @@ const SND = {
     const lull = now < cr.lullUntil ? 0.45 : 1;
     // timbre moves too, so it never settles into one steady hiss
     cr.b1.frequency.setTargetAtTime(850 + cr.mood * 260, now, 0.8);
-    cr.b2.frequency.setTargetAtTime(2100 + cr.mood * 500, now, 0.8);
+    cr.b2.frequency.setTargetAtTime(1900 + cr.mood * 400, now, 0.8);
     // scattered single voices: a "whoo", a whistle, a shout
     if (now > cr.nextShout && !this.muted) {
-      cr.nextShout = now + (2.5 + Math.random() * 6) / (0.4 + v);
-      if (Math.random() < 0.3 + v * 0.6) this.crowdVoice(v);
+      cr.nextShout = now + (5 + Math.random() * 9) / (0.4 + v);
+      if (Math.random() < 0.2 + v * 0.4) this.crowdVoice(v);
     }
     if (cr.swellUntil && now < cr.swellUntil) return;
     cr.cheerG.gain.setTargetAtTime(this.bedLevel() * cr.mood * lull, now, 0.6);
   },
-  bedLevel() { return 0.02 + this.crowd.level * 0.13; },
+  bedLevel() { return 0.015 + this.crowd.level * 0.09; },
   crowdVoice(v) {
     const c = this.ctx, t = c.currentTime + Math.random() * 0.2, bus = this.crowd.bus;
     const g = c.createGain(), o = c.createOscillator(), f = c.createBiquadFilter();
-    const vol = (0.012 + v * 0.02) * (0.6 + Math.random() * 0.6);
+    const vol = (0.008 + v * 0.012) * (0.6 + Math.random() * 0.6);
     f.type = 'bandpass'; f.Q.value = 3;
     const kind = Math.random();
-    if (kind < 0.4) { // whistle
-      o.type = 'sine'; f.frequency.value = 2400;
-      const f0 = 1700 + Math.random() * 900;
+    if (kind < 0.15) { // whistle (now and then, not all the time)
+      o.type = 'sine'; f.frequency.value = 2000;
+      const f0 = 1400 + Math.random() * 600;
       o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.25, t + 0.15);
       o.frequency.linearRampToValueAtTime(f0 * 0.9, t + 0.5);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * 0.8, t + 0.04); g.gain.linearRampToValueAtTime(0, t + 0.55);
@@ -430,8 +443,11 @@ const SND = {
     if (!this.crowd) return;
     const now = this.ctx.currentTime, g = this.crowd.cheerG.gain;
     amount = Math.min(1, amount);
+    // a cheer hot on the heels of a bigger one doesn't restart the swell
+    if (now < (this.crowd.cheerUntil || 0) && amount <= (this.crowd.cheerAmt || 0)) return;
+    this.crowd.cheerUntil = now + Math.min(dur, 1.2); this.crowd.cheerAmt = amount;
     g.cancelScheduledValues(now);
-    g.setTargetAtTime(0.06 + 0.3 * amount, now, 0.12); // swells in, not a wall
+    g.setTargetAtTime(0.04 + 0.2 * amount, now, 0.16); // swells in, not a wall
     g.setTargetAtTime(this.bedLevel() * this.crowd.mood, now + dur * (0.7 + Math.random() * 0.4), 0.7);
     this.crowd.swellUntil = now + dur + 0.6;
   },
@@ -439,7 +455,7 @@ const SND = {
     if (!this.crowd) return;
     const now = this.ctx.currentTime, g = this.crowd.booG.gain;
     g.cancelScheduledValues(now);
-    g.setTargetAtTime(0.32 * Math.min(1, amount), now, 0.15);
+    g.setTargetAtTime(0.2 * Math.min(1, amount), now, 0.2);
     g.setTargetAtTime(0, now + dur, 0.5);
   },
   crowdSilence() {
@@ -456,12 +472,12 @@ const SND = {
     if (!this.ctx || this.muted || !this.crowd) return;
     const now = this.ctx.currentTime, g = this.crowd.cheerG.gain, b = this.crowd.booG.gain;
     // thousands of people inhaling at once: a rising, band-passed hiss
-    this.nz(0.34, 0.6, 'bandpass', 800, 2600, 2.4, 0, { a: 0.018 });
-    this.nz(0.24, 0.34, 'bandpass', 2300, 3600, 3.2, 0.015, { a: 0.02 });
+    this.nz(0.34, 0.38, 'bandpass', 700, 2000, 2.4, 0, { a: 0.03 });
+    this.nz(0.24, 0.14, 'bandpass', 1800, 2600, 3.2, 0.015, { a: 0.03 });
     g.cancelScheduledValues(now); b.cancelScheduledValues(now);
     g.setTargetAtTime(0.0, now + 0.05, 0.035); b.setTargetAtTime(0.0, now, 0.035);
     // ... silence ... then the eruption
-    g.setTargetAtTime(0.5, now + 0.66, 0.06);
+    g.setTargetAtTime(0.32, now + 0.66, 0.08);
     g.setTargetAtTime(this.bedLevel(), now + 2.9, 0.7);
     this.crowd.swellUntil = now + 3.3;
     // pull the music right down for the beat of silence
@@ -564,15 +580,16 @@ const SND = {
   clap(when = 0) { // one crowd clap: a handful of hands, never quite together
     for (let i = 0; i < 4; i++) {
       const dt = when + Math.random() * 0.045, f = 1100 + Math.random() * 700;
-      this.nz(0.05, 0.08 + Math.random() * 0.05, 'bandpass', f, f * 0.7, 0.9, dt);
+      this.nz(0.05, 0.05 + Math.random() * 0.03, 'bandpass', f * 0.85, f * 0.6, 0.9, dt);
     }
-    this.nz(0.04, 0.05, 'highpass', 3200, 3200, 0.5, when + 0.02);
+    this.nz(0.04, 0.025, 'highpass', 3200, 3200, 0.5, when + 0.02);
   },
 };
 
 // formant targets for the arcade voice: [F1, F2, F3, buzz level]
 // overall crowd level against the effects (0.9) and music (0.34) buses
-const CROWD_VOL = 0.75;
+const CROWD_VOL = 0.55;
+const CROWD_MIX = [['NORMAL', 1], ['LOW', 0.4], ['OFF', 0]];
 const VOICE_PH = {
   AA: [730, 1090, 2440, 1], AE: [660, 1720, 2410, 1], AH: [640, 1190, 2390, 1], AO: [570, 840, 2410, 1],
   EH: [530, 1840, 2480, 1], IH: [390, 1990, 2550, 0.95], IY: [280, 2250, 2900, 0.9], UW: [310, 870, 2240, 0.9],
@@ -1026,7 +1043,7 @@ const KEYMAP = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   KeyZ: 'punch', KeyJ: 'punch', KeyX: 'kick', KeyK: 'kick', KeyC: 'grab', KeyL: 'grab',
   Enter: 'start', Space: 'start', NumpadEnter: 'start',
-  KeyP: 'pause', KeyM: 'mute', KeyT: 'frame', ShiftLeft: 'run', ShiftRight: 'run', KeyV: 'run', Escape: 'pause',
+  KeyP: 'pause', KeyM: 'mute', KeyN: 'crowd', KeyT: 'frame', ShiftLeft: 'run', ShiftRight: 'run', KeyV: 'run', Escape: 'pause',
 };
 const INPUT = {
   down: {}, pressed: {}, lastTap: { left: -1, right: -1, up: -1, down: -1 }, dblTap: 0, anyPressed: false, time: 0,
@@ -3929,6 +3946,13 @@ const COUNTERS = {
   dropkick: { pose: 'idle1', trig: 44 * BODY, win: 0.5 },
 };
 const RUN_LANE = 32; // sideways tolerance (either axis) for running strikes & counters
+// Running strikes connect on contact - when the boot / arm / body actually reaches him -
+// and stay live for the whole lunge, not just a fixed early slice of it (they used to land
+// from almost twice touching distance, or sail clean through a man who was a step too far).
+const runMove = (w) => RUNS[w.momFull() && w.def.finType === 'running' ? w.def.fin : w.def.run];
+const runContact = (r) => r.reach * BODY * 0.6;
+// how far ahead the opponent should be when the lunge starts, for it to land mid-move
+const runLaunch = (w, r = runMove(w)) => runContact(r) + w.runSpd * 0.9 * (r.act[0] + (r.act[1] - r.act[0]) * 0.3);
 
 class Wrestler {
   constructor(def, side) {
@@ -4345,7 +4369,18 @@ class Wrestler {
     const along = iv ? (iv[0] * s.dx + iv[1] * s.dz) / ivl : 0;
     // stop: pull back against the run, or tap RUN again
     if ((iv && along < -0.6 && this.st > 0.15) || (i.runTap && this.st > 0.15)) { this.setState('IDLE'); this.vx = this.vz = 0; return; }
-    if (i.z || i.x) { m.startRunAttack(this); return; }
+    // range assist: pressed a little early with him dead ahead, the swing waits (briefly)
+    // until he is in range, so it lands where it looks like it should
+    const lineUp = () => { const pr = o.pathRel(this); return o.hittable() && o.isStanding() && this.inRing() === o.inRing() && Math.abs(pr.lat) < RUN_LANE ? pr.along : -1; };
+    if (i.z || i.x) {
+      const a = lineUp(), L = runLaunch(this);
+      if (a > L && a < L + this.runSpd * 0.6) s.atkQ = 0.6; else { m.startRunAttack(this); return; }
+    }
+    if (s.atkQ > 0) {
+      s.atkQ -= dt;
+      const a = lineUp();
+      if (a <= runLaunch(this) || s.atkQ <= 0) { s.atkQ = 0; m.startRunAttack(this); return; }
+    }
     if (i.c) {
       const r = this.relTo(o);
       if (o.isStanding() && o.hittable() && r.dx > 0 && r.dx < 50 * BODY && Math.abs(r.dz) < RUN_LANE && this.inRing() === o.inRing()) { m.startGrapple(this, o); return; }
@@ -4435,13 +4470,13 @@ class Wrestler {
     let pose = r.pose;
     if (r.spin) pose = (Math.floor(t / 0.07) % 2) ? 'spinkick' : 'kick1';
     this.pose = pose;
-    if (!this.sub.hit && t >= r.act[0] && t <= r.act[1]) {
+    if (!this.sub.hit && t >= r.act[0] && (t <= r.act[1] || k <= 0.8)) {
       // a readied counter beats the charge
       if (o.state === 'COUNTER_READY' && o.sub.runId === this.runId) {
         const pr = o.pathRel(this);
         if (pr.along > 0 && pr.along < o.sub.c.trig + 30 && Math.abs(pr.lat) < RUN_LANE + 8) { o.fireCounter(m); return; }
       }
-      if (m.strikeHits(this, o, r.reach * 1.12 * BODY, false, RUN_LANE)) {
+      if (m.strikeHits(this, o, runContact(r), false, RUN_LANE)) {
         this.sub.hit = true;
         if (r.script) { m.startScript(this, o, r.script); return; }
         if (r.chain) { // first half of a two-part finisher: floor him, then follow up on the mat
@@ -4899,7 +4934,7 @@ class Match {
         if (!this.clapN) this.clapN = 6 + Math.floor(Math.random() * 4);
         this.clapN--;
         SND.clap();
-        this.clapT = this.clapN ? 0.5 - (8 - this.clapN) * 0.012 + Math.random() * 0.04 : 2.5 + Math.random() * 3;
+        this.clapT = this.clapN ? 0.5 - (8 - this.clapN) * 0.012 + Math.random() * 0.04 : 5 + Math.random() * 4;
       }
     }
     // ghost hp bars
@@ -6312,11 +6347,11 @@ class AI {
       if (this.sbRun !== w.runId) { this.sbRun = w.runId; this.sbRoll = Math.random(); }
       if (this.sbRoll < (w.momFull() && w.def.finType === 'spring' ? 1 : 0.18 + this.p.dive * 0.4)) { inp.c = true; return; }
     }
-    const reach = RUNS[w.momFull() && w.def.finType === 'running' ? w.def.fin : w.def.run].reach * 1.12 * BODY;
+    const reach = runLaunch(w) + 20;
     // swing when the opponent is in range in front of us, otherwise keep bouncing off the ropes
     // (a springboard finisher holds the swing and keeps running for the ropes behind him)
     const holdForSpring = w.momFull() && w.def.finType === 'spring' && w.canSpring();
-    if (!holdForSpring && o.isStanding() && r.dx > 0 && r.dx < reach + 36 && Math.abs(r.dz) < RUN_LANE) { inp.x = true; return; }
+    if (!holdForSpring && o.isStanding() && r.dx > 0 && r.dx < reach && Math.abs(r.dz) < RUN_LANE) { inp.x = true; return; }
     if ((o.isDown() && r.dx > 0 && r.dx < 60 * WS) || ((w.sub.bounces || 0) >= 3 && r.dx < 0) || this.planT > 4) { inp.runTap = true; return; }
     // drift sideways onto the opponent's line (across a horizontal run, or across a depth run)
     if (Math.abs(r.dz) > 6 && r.dx > 30) {
@@ -8089,6 +8124,8 @@ function update(dt) {
   G.t += dt; G.st += dt;
   NET.tick();
   if (INPUT.hit('mute')) SND.toggleMute();
+  if (INPUT.hit('crowd')) { const k = SND.cycleCrowd(); G.crowdMsg = { t: 1.6, k }; SND.play('select'); }
+  if (G.crowdMsg && (G.crowdMsg.t -= dt) <= 0) G.crowdMsg = null;
   if (INPUT.hit('frame')) { setWide(!G.wide); SND.play('select'); }
   MUSIC.update();
   const fn = UPD[G.state] || (isMatchState(G.state) ? UPD.MATCH : null);
@@ -8214,7 +8251,7 @@ const UPD = {
 function canvasTap(gx, gy) {
   const st = G.state, x = gx - (fullView() ? 0 : (VW - W) / 2), y = gy;
   if (isMatchState(st)) {
-    if (G.paused) INPUT.tap('pause');
+    if (G.paused) { if (y > 470 && y < 490) INPUT.tap('crowd'); else INPUT.tap('pause'); }
     else if (G.match && G.match.phase === 'ENTRANCE') INPUT.tap('start');
     else if (G.tally && G.tally.vs && y > VS_RESULT_Y - 6 && y < VS_RESULT_Y + 30) { const i = clamp(Math.floor((x - 18) / 148), 0, 2); if (G.vsMenu === i) INPUT.tap('start'); else { G.vsMenu = i; SND.play('select'); } }
     return;
@@ -8362,6 +8399,7 @@ function draw() {
     if (VW !== W) { pxRect(ctx, (VW - W) / 2 - 2, 0, 2, H, '#2a2a6a'); pxRect(ctx, (VW + W) / 2, 0, 2, H, '#2a2a6a'); }
   }
   drawFlash(ctx);
+  if (G.crowdMsg && !G.paused) drawTextO(ctx, 'CROWD NOISE: ' + G.crowdMsg.k, VW / 2, 120, '#40e0ff', 1, 'center');
   if (G.paused && isMatchState(G.state)) { ctx.setTransform(1, 0, 0, 1, Math.round((VW - W) / 2), 0); drawPause(); ctx.setTransform(1, 0, 0, 1, 0, 0); }
   scanlines();
 }
@@ -8856,6 +8894,7 @@ function drawPause() {
   drawText(ctx, 'RUN + Z/X: ' + RUNS[p.run].name, 44, 420, '#ffffff');
   drawText(ctx, 'FINISHER : ' + (p.finType === 'running' ? RUNS[p.fin] : MOVES[p.fin]).name, 44, 432, '#ff6060');
   drawText(ctx, p.finType === 'ground' ? '(FULL MOMENTUM: C ON A DOWNED FOE)' : p.finType === 'running' ? '(FULL MOMENTUM: RUN + ATTACK)' : '(FULL MOMENTUM: C IN A LOCK-UP)', 44, 444, '#a0b0ff');
+  drawTextO(ctx, KEYTXT('N: CROWD NOISE - ', 'TAP HERE: CROWD NOISE - ') + CROWD_MIX[SND.crowdMix][0], W / 2, 478, '#40e0ff', 1, 'center');
   if (blink(2)) drawTextO(ctx, KEYTXT('PRESS P TO RESUME', 'TAP II OR THE SCREEN TO RESUME'), W / 2, 500, '#ffffff', 1, 'center');
 }
 
@@ -8889,7 +8928,7 @@ function drawBezels() {
     ['HE RUNS AT YOU?', '#ffd040'], [' Z LARIAT  X DROPKICK', '#ffffff'], [' C BACK DROP / SLAM', '#ffffff'], ['', ''],
     ['HIGH-FLYERS:', '#ffd040'], [' RUN + C AT THE ROPES', '#ffffff'], [' = SPRINGBOARD!', '#ffffff'], ['', ''],
     ['PINNED? HIT A BUTTON', '#ffd040'], [' IN THE ZONE. TAP ON', '#ffffff'], [" THE REF'S SLAP FOR", '#ffffff'], [' A CLUTCH 2.9!', '#ffffff'], ['', ''],
-    ['ENTER START  P PAUSE', '#40e0ff'], ['M MUTE  T WIDE VIEW', '#40e0ff'], ['', ''],
+    ['ENTER START  P PAUSE', '#40e0ff'], ['M MUTE  T WIDE VIEW', '#40e0ff'], ['N CROWD NOISE LEVEL', '#40e0ff'],
     ['GAMEPAD: STICK MOVE', '#40e0ff'], [' X PUNCH A KICK B GRAB', '#ffffff'], [' Y / SHOULDERS RUN', '#ffffff'],
   ];
   ctl.forEach((c, i) => { if (c[0]) drawText(L, c[0], 16, 100 + i * 13, c[1]); });
